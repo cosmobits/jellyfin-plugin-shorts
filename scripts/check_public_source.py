@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reject common secrets and machine-specific data without printing their values."""
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -7,6 +8,10 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SKIP = {'.git', 'node_modules', 'dist', 'bin', 'obj', 'artifacts', '.env', '__pycache__', '.venv'}
+# Only reviewed artwork is allowed as binary source. Changes require a new checksum.
+PUBLIC_BINARY_ASSETS = {
+    'assets/shorts-icon.png': '5fde8cbc4b89e7f135e2fd48b7a35ca5bfc677359fe9b9537614c4210999ed8d',
+}
 RULES = {
     'current home path': re.escape(str(pathlib.Path.home())),
     'private key': r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',
@@ -38,6 +43,14 @@ def main():
             continue
         if path.name.startswith('.env') or path.suffix.lower() in {'.pfx','.p12','.pem','.key','.db','.sqlite','.log'}:
             failures.append(f'{relative}: private/runtime file type')
+            continue
+        if relative.as_posix() in PUBLIC_BINARY_ASSETS:
+            try:
+                approved = hashlib.sha256(path.read_bytes()).hexdigest() == PUBLIC_BINARY_ASSETS[relative.as_posix()]
+            except OSError:
+                approved = False
+            if not approved:
+                failures.append(f'{relative}: artwork does not match its reviewed checksum')
             continue
         try:
             content = path.read_text(encoding='utf-8')
