@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ShortsHost, Library } from '../host/types';
 import { chooseVideo, createPreview, locatePreviewTime, normalizePreviewSettings, type Preview, type Video } from '../core/preview';
 import { SwipeStage, type SwipeHandle } from './SwipeStage';
@@ -33,6 +33,25 @@ export function Shorts({ host }: { host: ShortsHost }) {
   const player = useRef<PlayerHandle>(null);
   const root = useRef<HTMLDivElement>(null);
   const swipe = useRef<SwipeHandle>(null);
+  useLayoutEffect(() => {
+    if (!host.settingsPage || !root.current) return;
+    const viewer = root.current;
+    // Use the host's actual content position instead of assuming a header height.
+    const fitViewport = () => {
+      const top = Math.max(0, viewer.getBoundingClientRect().top);
+      const height = `calc(100dvh - ${top}px)`;
+      if (viewer.style.getPropertyValue('--shorts-available-height') !== height) {
+        viewer.style.setProperty('--shorts-available-height', height);
+      }
+    };
+    fitViewport();
+    const observer = new ResizeObserver(fitViewport);
+    if (viewer.parentElement) observer.observe(viewer.parentElement);
+    const header = document.querySelector('.skinHeader');
+    if (header) observer.observe(header);
+    window.addEventListener('resize', fitViewport);
+    return () => { observer.disconnect(); window.removeEventListener('resize', fitViewport); };
+  }, [host]);
   useEffect(() => { const c = new AbortController(); host.libraries(c.signal).then(x => { setLibraries(x); setLibrary(x.find(l => l.id === host.libraryId)?.id ?? x[0]?.id ?? ''); if (!x.length) setLoading(false); }).catch(e => { if (!c.signal.aborted) { setError(e.message); setLoading(false); } }); return () => c.abort(); }, [host]);
   useEffect(() => {
     if (!library) return;
@@ -65,7 +84,7 @@ export function Shorts({ host }: { host: ShortsHost }) {
     if (['ArrowDown','ArrowUp',' '].includes(e.key)) e.preventDefault();
     if (e.key === 'ArrowDown') next(); if (e.key === 'ArrowUp') previous(); if (e.key === ' ') togglePlayback();
   }}>
-    <header className="shorts-header"><div className="shorts-brand"><span className="shorts-mark">▥</span> Shorts</div><div className="shorts-header-actions">{!host.settingsPage && <button onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen} aria-controls="preview-settings">Settings</button>}<button onClick={host.exit}>{host.exitLabel || 'Sign out'}</button></div></header>
+    {!host.settingsPage && <header className="shorts-header"><div className="shorts-brand"><span className="shorts-mark">▥</span> Shorts</div><div className="shorts-header-actions">{!host.settingsPage && <button onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen} aria-controls="preview-settings">Settings</button>}<button onClick={host.exit}>{host.exitLabel || 'Sign out'}</button></div></header>}
     {settingsOpen && <PreviewSettingsDialog settings={settings} libraries={libraries} library={library} onClose={() => setSettingsOpen(false)} onSave={(updated, selectedLibrary) => { setLibrary(selectedLibrary); if (updated.startMuted !== settings.startMuted) setMuted(updated.startMuted !== false); setSettings(updated); host.savePreviewSettings?.(updated); setSettingsOpen(false); }}/>}
     <main className="shorts-layout">
     <SwipeStage ref={swipe} enabled={!!current && !loading && !settingsOpen} canPrevious={index > 0} onNavigate={direction => direction === 1 ? commitNext() : commitPrevious()} onTap={togglePlayback} previousTitle={history[index - 1]?.video.name} nextTitle={history[index + 1]?.video.name}>

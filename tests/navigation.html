@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shorts navbar integration fixture</title>
+<style>body{margin:0;background:#101316;color:white;font:16px system-ui}h1,h2,p,.fixture-controls{margin:24px}.fixture-controls button{margin-right:12px;padding:10px}nav,header{background:#202428;color:white}.headerRight,.MuiToolbar-root,.fixture-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-height:64px;padding:0 20px}.fixture-label{margin-right:auto}.MuiToolbar-root>.fixture-actions{flex-grow:1;padding:0}nav button,header button{background:none;border:0;color:inherit;font:inherit;padding:12px}</style>
+</head><body>
+<h1>Shorts navbar integration</h1><p id="session-state">Waiting for Jellyfin session…</p>
+<div class="fixture-controls"><button id="rebuild">Rebuild navbars</button><button id="session">Sign out</button></div>
+<div id="navbars"></div>
+<template id="headers">
+<h2>Classic Jellyfin</h2><nav class="headerRight"><span class="fixture-label">Jellyfin</span><button>Search</button><button>Profile</button></nav>
+<h2>Modern Jellyfin</h2><header class="MuiAppBar-root"><div class="MuiToolbar-root"><span class="fixture-label">Jellyfin</span><div class="fixture-actions"><button>Sync play</button><button>Cast</button><button>Search</button></div><div><button aria-controls="app-user-menu">Profile</button></div></div></header>
+</template>
+<script>
+// Synthetic session only; no server, credentials, or real account data.
+let signedIn = true;
+function rebuild() { document.getElementById('navbars').replaceChildren(document.getElementById('headers').content.cloneNode(true)); }
+rebuild();
+document.getElementById('rebuild').onclick = rebuild;
+document.getElementById('session').onclick = function () { signedIn = !signedIn; this.textContent = signedIn ? 'Sign out' : 'Sign in'; document.getElementById('session-state').textContent = signedIn ? 'Signed in' : 'Signed out'; window.dispatchEvent(new Event('hashchange')); };
+setTimeout(function () { window.ApiClient = {getCurrentUserId:()=>signedIn?'fixture-user':null};document.getElementById('session-state').textContent = 'Signed in'; },100);
+</script>
+<script src="/plugin/Jellyfin.Plugin.Shorts/Web/navigation.js"></script>
+</body></html>

@@ -26,7 +26,8 @@ public sealed class StartupTask(ILogger<StartupTask> logger) : IScheduledTask
             var registration = JsonSerializer.Serialize(new
             {
                 id = "870a58b9-3544-4cc6-a09f-057f33657edc",
-                fileNamePattern = @"(^|[/\\])index\.html$",
+                // Share Plugin Pages' exact key: File Transformation runs one matching pipeline.
+                fileNamePattern = "index.html",
                 callbackAssembly = typeof(NavigationTransformation).Assembly.FullName,
                 callbackClass = typeof(NavigationTransformation).FullName,
                 callbackMethod = nameof(NavigationTransformation.IndexHtml)

@@ -8,6 +8,8 @@ Choose a library, discover random moments across your videos, and open anything 
 
 The first plugin release targets **Jellyfin Server 12.2** and the web client served by that server. It is a preview release; native TV and mobile clients have not been certified.
 
+The Shorts player fills the available content area beneath Jellyfin’s navigation. Cast details remain below the player.
+
 The plugin uses your current Jellyfin login. It does not ask for a password, require an administrator API key, or store a second authentication token. All library and playback requests use the current user's permissions.
 
 Install **Plugin Pages** and **File Transformation** builds compatible with Jellyfin 12.2, then install Shorts and restart Jellyfin. See [installation instructions](docs/INSTALL.md).

@@ -37,7 +37,7 @@ Download the ZIP and its `.sha256` file from the GitHub release. Verify the SHA-
 - A Docker installation commonly exposes its configuration directory at `/config`; its plugin directory is under that configuration directory.
 - For a native installation, use the plugin directory reported by your Jellyfin installation. Avoid mixing assemblies from different Jellyfin versions.
 
-Do not put the ZIP itself into the plugin directory. The release DLL includes all of Shorts' frontend assets; no Node.js process or separate web server is required.
+Do not put the ZIP itself into the plugin directory. The release ZIP includes the plugin icon and its `meta.json` image metadata. Keep those files beside the DLL when installing manually. The release DLL includes all of Shorts' frontend assets; no Node.js process or separate web server is required.
 
 ## Troubleshooting
 
