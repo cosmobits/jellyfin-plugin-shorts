@@ -9,6 +9,18 @@
     "imageUrl": "https://raw.githubusercontent.com/cosmobits/jellyfin-plugin-shorts/main/assets/shorts-icon.png",
     "versions": [
       {
+        "version": "0.1.8.0",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/cosmobits/jellyfin-plugin-shorts/releases/download/v0.1.8/jellyfin-shorts-0.1.8.0.zip",
+        "checksum": "FD4F7A2DBDFD2E318F866B06FE930521",
+        "timestamp": "2026-12-09T20:01:35Z",
+        "changelog": "Remove empty cast spacing so the full-page player does not create unnecessary scrolling.",
+        "dependencies": [
+          "5b6550fa-a014-4f4c-8a2c-59a43680ac6d",
+          "5e87cc92-571a-4d8d-8d98-d2d4147f9f90"
+        ]
+      },
+      {
         "version": "0.1.7.0",
         "targetAbi": "12.2.0.0",
         "sourceUrl": "https://github.com/cosmobits/jellyfin-plugin-shorts/releases/download/v0.1.7/jellyfin-shorts-0.1.7.0.zip",
