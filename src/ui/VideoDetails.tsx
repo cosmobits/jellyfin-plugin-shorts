@@ -35,5 +35,6 @@ export function useVideoDetails(host: ShortsHost, id?: string) {
   return {details:state.id===id?state.details:undefined,pending:state.pending || (!!id && busy.current.has(id)),error:state.id===id?state.error:undefined,toggle};
 }
 export function Cast({details,error}:{details?:Details;error?:string}) {
+  if (!error && !details?.cast.length) return null;
   return <div className="shorts-details">{error && <p role="status">{error}</p>}{!!details?.cast.length && <section aria-label="Cast"><h2>Cast</h2><div className="shorts-cast">{details.cast.map(person=><article key={person.id}><div className="shorts-cast-photo">{person.image?<img src={person.image} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display='none';}}/>:<span aria-hidden="true">♙</span>}</div><strong>{person.name}</strong>{person.role && <p>{person.role}</p>}</article>)}</div></section>}</div>;
 }

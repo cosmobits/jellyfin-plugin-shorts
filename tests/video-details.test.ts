@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Cast } from '../src/ui/VideoDetails';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createJellyfinHost } from '../src/jellyfin/client';
 afterEach(()=>vi.unstubAllGlobals());
@@ -9,4 +12,17 @@ it('maps actor details and sends explicit favorite updates',async()=>{
  expect(await host.setFavorite!('movie',false)).toBe(false);
  expect(fetcher.mock.calls[1][0]).toBe('https://example.test/Users/viewer/FavoriteItems/movie');
  expect(fetcher.mock.calls[1][1].method).toBe('DELETE');
+});
+
+it('does not reserve a details section while cast is absent or empty',()=>{
+ expect(renderToStaticMarkup(createElement(Cast,{}))).toBe('');
+ expect(renderToStaticMarkup(createElement(Cast,{details:{favorite:false,cast:[]}}))).toBe('');
+});
+it('keeps actual cast and details errors visible',()=>{
+ const cast=renderToStaticMarkup(createElement(Cast,{details:{favorite:false,cast:[{id:'a',name:'Example actor',role:'Lead'}]}}));
+ expect(cast).toContain('Example actor');
+ expect(cast).toContain('aria-label="Cast"');
+ const error=renderToStaticMarkup(createElement(Cast,{error:'Unable to load details'}));
+ expect(error).toContain('role="status"');
+ expect(error).toContain('Unable to load details');
 });
