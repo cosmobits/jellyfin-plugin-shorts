@@ -20,6 +20,9 @@ export function createPluginHost(api: JellyfinWebApi, navigate: (hash: string) =
   return {
     ...createJellyfinHost({server,userId,token,deviceId:api.deviceId()},exit,exit),
     exitLabel:'Back to Jellyfin',
+    settingsPage:true,
+    libraryId:saved?.libraryId,
+    artwork:video=>api.getUrl(`Items/${encodeURIComponent(video.id)}/Images/Primary?maxWidth=680&quality=85`),
     previewSettings:normalizePreviewSettings(saved || undefined),
     savePreviewSettings(settings) { try { storage?.setItem(settingsKey,JSON.stringify(settings)); } catch { /* Keep session settings. */ } },
     openVideo(video) { navigate(`#/details?id=${encodeURIComponent(video.id)}`); }

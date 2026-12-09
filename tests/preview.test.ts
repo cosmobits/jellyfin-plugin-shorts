@@ -57,3 +57,12 @@ it('uses a different moment length for each video duration band', () => {
 it('migrates a legacy global moment length into every band', () => {
  expect(normalizePreviewSettings({excerptDuration:10}).excerptDurations).toEqual([10,10,10,10,10]);
 });
+
+it('rejoins segments at the current position, next excerpt, or start after the final excerpt', async () => {
+  const {resumeSegments} = await import('../src/core/preview');
+  const preview = {video:{id:'v',name:'Movie',duration:120},excerpts:[{start:10,duration:5},{start:60,duration:5}]};
+  expect(resumeSegments(preview,12)).toEqual({segment:0,within:2});
+  expect(resumeSegments(preview,40)).toEqual({segment:1,within:0});
+  expect(resumeSegments(preview,62)).toEqual({segment:1,within:2});
+  expect(resumeSegments(preview,90)).toEqual({segment:0,within:0});
+});

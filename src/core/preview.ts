@@ -38,3 +38,10 @@ export function locatePreviewTime(preview: Preview, seconds: number) {
   }
   return { segment: 0, within: 0 };
 }
+
+/** Rejoin the current excerpt, or the next excerpt after continuous playback. */
+export function resumeSegments(preview: Preview, seconds: number) {
+  const segment = preview.excerpts.findIndex(e => seconds < e.start + e.duration);
+  const index = segment < 0 ? 0 : segment;
+  return {segment:index, within:segment < 0 ? 0 : Math.max(0, seconds - preview.excerpts[index].start)};
+}

@@ -17,6 +17,26 @@ public sealed class StartupTask(ILogger<StartupTask> logger) : IScheduledTask
     public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var transformation = AssemblyLoadContext.All.SelectMany(context => context.Assemblies)
+            .FirstOrDefault(candidate => candidate.GetName().Name == "Jellyfin.Plugin.FileTransformation")?
+            .GetType("Jellyfin.Plugin.FileTransformation.PluginInterface")?
+            .GetMethod("RegisterTransformation", BindingFlags.Public | BindingFlags.Static);
+        if (transformation is not null)
+        {
+            var registration = JsonSerializer.Serialize(new
+            {
+                id = "870a58b9-3544-4cc6-a09f-057f33657edc",
+                fileNamePattern = @"(^|[/\\])index\.html$",
+                callbackAssembly = typeof(NavigationTransformation).Assembly.FullName,
+                callbackClass = typeof(NavigationTransformation).FullName,
+                callbackMethod = nameof(NavigationTransformation.IndexHtml)
+            });
+            var type = transformation.GetParameters()[0].ParameterType;
+            var parsePayload = type.GetMethod("Parse", [typeof(string)])
+                ?? throw new InvalidOperationException("File Transformation payload API is unsupported.");
+            transformation.Invoke(null, [parsePayload.Invoke(null, [registration])]);
+        }
+        else logger.LogWarning("Shorts header shortcut requires File Transformation. Install it and restart Jellyfin.");
         var assembly = AssemblyLoadContext.All.SelectMany(context => context.Assemblies)
             .FirstOrDefault(candidate => candidate.GetName().Name == "Jellyfin.Plugin.PluginPages");
         var register = assembly?.GetType("Jellyfin.Plugin.PluginPages.PluginInterface")?

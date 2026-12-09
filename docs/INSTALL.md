@@ -26,7 +26,7 @@ Use the builds targeting `12.2.0.0`. This release uses Plugin Pages' registratio
 
 4. Install Shorts from the catalog and restart Jellyfin.
 5. Refresh Jellyfin Web and select Shorts from the navigation menu's plugin entries.
-6. Open Settings in Shorts to choose a library and preview preferences.
+6. Open Dashboard → Plugins → Shorts to choose a library and preview preferences. Shorts also appears in the dashboard’s Plugins section. A Shorts icon in the Jellyfin header opens the feed.
 
 The Shorts catalog is empty until the first release workflow publishes its ZIP successfully. Releases are previews pending real-server testing.
 

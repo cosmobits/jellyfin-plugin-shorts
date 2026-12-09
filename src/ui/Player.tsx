@@ -1,16 +1,26 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { locatePreviewTime, type Preview } from '../core/preview';
+import { locatePreviewTime, resumeSegments, type Preview } from '../core/preview';
 import type { ShortsHost } from '../host/types';
 import { PreparedMedia } from '../playback/PreparedMedia';
 export interface PlayerHandle { seek(seconds: number): void }
-export const Player=forwardRef<PlayerHandle,{preview:Preview;host:ShortsHost;muted:boolean;volume?:number;paused:boolean;preloadNext?:boolean;onComplete():void;onProgress(value:number):void;onNeedsPlay():void}>(function Player(props,handle){
+export const Player=forwardRef<PlayerHandle,{preview:Preview;host:ShortsHost;muted:boolean;volume?:number;paused:boolean;preloadNext?:boolean;segments?:boolean;onComplete():void;onProgress(value:number):void;onNeedsPlay():void}>(function Player(props,handle){
   const refs=[useRef<HTMLVideoElement>(null),useRef<HTMLVideoElement>(null)];
   const [cursor,setCursor]=useState({segment:0,within:0,revision:0});
   const [active,setActive]=useState(0);
   const [status,setStatus]=useState('');const [error,setError]=useState('');
   const latest=useRef(props);latest.current=props;
+  const absoluteTime=useRef(props.preview.excerpts[0].start);
+  const previousMode=useRef(props.segments !== false);
   const playing=useRef<HTMLVideoElement|null>(null);
-  useImperativeHandle(handle,()=>({seek(seconds){setCursor(c=>({...locatePreviewTime(props.preview,seconds),revision:c.revision+1}));}}),[props.preview]);
+  useImperativeHandle(handle,()=>({seek(seconds){setCursor(c=>({... (props.segments === false ? {segment:0,within:seconds-props.preview.excerpts[0].start} : locatePreviewTime(props.preview,seconds)),revision:c.revision+1}));}}),[props.preview,props.segments]);
+  useEffect(()=>{
+    const enabled=props.segments !== false;
+    if(enabled && !previousMode.current){
+      const position=resumeSegments(props.preview,absoluteTime.current);
+      setCursor(c=>({...position,revision:c.revision+1}));
+    }
+    previousMode.current=enabled;
+  },[props.segments,props.preview]);
   useEffect(()=>{
     let cancelled=false;let frame=0;let indicator:ReturnType<typeof setTimeout>;
     let pending:PreparedMedia|undefined;
@@ -25,7 +35,7 @@ export const Player=forwardRef<PlayerHandle,{preview:Preview;host:ShortsHost;mut
       if(current && !latest.current.paused) void current.element.play().catch(()=>{if(!cancelled){setStatus('Tap Play to start');latest.current.onNeedsPlay();}});
     };
     const prepareNext=()=>{
-      if(latest.current.preloadNext===false || segment+1>=preview.excerpts.length)return;
+      if(latest.current.segments===false || latest.current.preloadNext===false || segment+1>=preview.excerpts.length)return;
       preparedSegment=segment+1;
       prepared=new PreparedMedia(elements[1-slot],props.host,preview.video,preview.excerpts[preparedSegment].start);
       // A speculative failure is retried through the normal foreground path.
@@ -57,8 +67,15 @@ export const Player=forwardRef<PlayerHandle,{preview:Preview;host:ShortsHost;mut
     const tick=()=>{
       if(!cancelled && current && !transitioning && !current.element.seeking){
         const elapsed=Math.max(0,current.element.currentTime-preview.excerpts[segment].start);
+        absoluteTime.current=current.element.currentTime;
+        if(latest.current.segments === false){
+          prepared?.dispose();prepared=undefined;preparedSegment=-1;
+          latest.current.onProgress(Math.min(1,absoluteTime.current/preview.video.duration));
+          if(current.element.ended || absoluteTime.current>=preview.video.duration-.04){transitioning=true;latest.current.onComplete();}
+        }else{
         latest.current.onProgress(Math.min(1,(preview.excerpts.slice(0,segment).reduce((n,e)=>n+e.duration,0)+elapsed)/total));
         if(elapsed>=preview.excerpts[segment].duration-.04 || current.element.ended)void advance();
+        }
       }
       if(!cancelled)frame=requestAnimationFrame(tick);
     };
@@ -73,5 +90,5 @@ export const Player=forwardRef<PlayerHandle,{preview:Preview;host:ShortsHost;mut
     };
   },[props.preview,props.host,cursor,props.preloadNext]);
   useEffect(()=>{const v=playing.current;if(!v)return;v.muted=props.muted;v.volume=props.volume ?? 1;if(props.paused)v.pause();else void v.play().catch(()=>latest.current.onNeedsPlay());},[props.paused,props.muted,props.volume]);
-  return <>{refs.map((ref,i)=><video key={i} ref={ref} playsInline preload="auto" aria-label={props.preview.video.name} aria-hidden={i!==active} style={{position:'absolute',inset:0,visibility:i===active?'visible':'hidden'}}/>)}{status&&!error&&<div className="shorts-status" role="status">{status}</div>}{error&&<div className="shorts-status shorts-error" role="alert">{error}</div>}</>;
+  return <>{refs.map((ref,i)=><video key={i} ref={ref} playsInline poster={props.host.artwork?.(props.preview.video)} preload="auto" aria-label={props.preview.video.name} aria-hidden={i!==active} style={{position:'absolute',inset:0,visibility:i===active?'visible':'hidden'}}/>)}{status&&!error&&<div className="shorts-status" role="status">{status}</div>}{error&&<div className="shorts-status shorts-error" role="alert">{error}</div>}</>;
 });

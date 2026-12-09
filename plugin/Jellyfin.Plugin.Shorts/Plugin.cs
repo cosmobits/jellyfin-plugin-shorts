@@ -19,6 +19,7 @@ public sealed class Plugin(IApplicationPaths paths, IXmlSerializer serializer)
         yield return new PluginPageInfo
         {
             Name = "Shorts", DisplayName = "Shorts",
+            EnableInMainMenu = true, MenuIcon = "video_library",
             EmbeddedResourcePath = "Jellyfin.Plugin.Shorts.Configuration.config.html"
         };
     }

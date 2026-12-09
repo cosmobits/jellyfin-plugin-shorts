@@ -2,7 +2,7 @@
 
 A swipeable video preview feed for Jellyfin Web, with a standalone browser app built from the same React components.
 
-Choose a library, discover random moments across your videos, and open anything you like in Jellyfin. Tap to pause, swipe up or down to change videos, and drag the timeline to seek within a preview. Video titles support text selection and copying.
+Choose a library, discover random moments across your videos, and open anything you like in Jellyfin. Tap to pause, swipe up or down to change videos, and drag the timeline to seek within a preview. Video titles support text selection and copying. Toggle Segments off to continue the video from the current position; toggle it on to rejoin the current or next preview moment.
 
 ## Jellyfin plugin
 
@@ -32,7 +32,7 @@ Each source-length range has its own maximum preview duration and moment length:
 | Over 10 to under 40 minutes | 40 seconds | 5 seconds |
 | 40 minutes and above | 60 seconds | 5 seconds |
 
-Videos shorter than their preview cap play in full as one continuous excerpt. Longer videos contribute nonoverlapping moments from different timeline regions, played in chronological order. Settings explains the resulting moment count before saving. Library selection is also in Settings.
+Videos shorter than their preview cap play in full as one continuous excerpt. Longer videos contribute nonoverlapping moments from different timeline regions, played in chronological order. Settings explains the resulting moment count before saving. In the plugin, choose a library and preview preferences under Dashboard → Plugins → Shorts. The standalone app keeps its Settings button. Use the Shorts icon in the Jellyfin header to open the feed.
 
 Settings are browser-local; the plugin scopes them to the server and user. The client does not report watched or resume progress. Verify this behavior with any additional playback-reporting plugins in your installation.
 

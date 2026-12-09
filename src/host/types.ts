@@ -13,5 +13,8 @@ export interface ShortsHost {
   exit(): void;
   exitLabel?: string;
   previewSettings?: PreviewSettings;
+  settingsPage?: boolean;
+  libraryId?: string;
+  artwork?(video: Video): string;
   savePreviewSettings?(settings: PreviewSettings): void;
 }

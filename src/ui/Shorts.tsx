@@ -25,6 +25,7 @@ export function Shorts({ host }: { host: ShortsHost }) {
   const [error, setError] = useState('');
   const [muted, setMuted] = useState(() => settings.startMuted !== false);
   const [volume, setVolume] = useState(1);
+  const [segments, setSegments] = useState(true);
   const [paused, setPaused] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -32,13 +33,13 @@ export function Shorts({ host }: { host: ShortsHost }) {
   const player = useRef<PlayerHandle>(null);
   const root = useRef<HTMLDivElement>(null);
   const swipe = useRef<SwipeHandle>(null);
-  useEffect(() => { const c = new AbortController(); host.libraries(c.signal).then(x => { setLibraries(x); setLibrary(x[0]?.id ?? ''); if (!x.length) setLoading(false); }).catch(e => { if (!c.signal.aborted) { setError(e.message); setLoading(false); } }); return () => c.abort(); }, [host]);
+  useEffect(() => { const c = new AbortController(); host.libraries(c.signal).then(x => { setLibraries(x); setLibrary(x.find(l => l.id === host.libraryId)?.id ?? x[0]?.id ?? ''); if (!x.length) setLoading(false); }).catch(e => { if (!c.signal.aborted) { setError(e.message); setLoading(false); } }); return () => c.abort(); }, [host]);
   useEffect(() => {
     if (!library) return;
     const c = new AbortController(); setLoading(true); setError(''); setHistory([]); setVideos([]);
     host.videos(library, c.signal).then(items => {
       if (c.signal.aborted) return;
-      setVideos(items); setIndex(0); setProgress(0); setPaused(false);
+      setVideos(items); setIndex(0); setProgress(0); setPaused(false); setSegments(true);
       const first = chooseVideo(items, []); setHistory(first ? [createPreview(first, Math.random, settingsRef.current)] : []); setLoading(false);
     }).catch(e => { if (!c.signal.aborted) { setError(e.message); setLoading(false); } });
     return () => c.abort();
@@ -50,9 +51,9 @@ export function Shorts({ host }: { host: ShortsHost }) {
       const v = chooseVideo(videos, history.slice(-40).map(p => p.video.id));
       if (v) { const updated = [...history, createPreview(v, Math.random, settings)].slice(-60); setHistory(updated); setIndex(updated.length - 1); }
     }
-    setProgress(0); setPaused(false);
+    setProgress(0); setPaused(false); setSegments(true);
   };
-  const commitPrevious = () => { if (index > 0) { setIndex(index - 1); setProgress(0); setPaused(false); } };
+  const commitPrevious = () => { if (index > 0) { setIndex(index - 1); setProgress(0); setPaused(false); setSegments(true); } };
   const next = () => swipe.current?.navigate(1);
   const previous = () => swipe.current?.navigate(-1);
   const current = history[index];
@@ -64,11 +65,11 @@ export function Shorts({ host }: { host: ShortsHost }) {
     if (['ArrowDown','ArrowUp',' '].includes(e.key)) e.preventDefault();
     if (e.key === 'ArrowDown') next(); if (e.key === 'ArrowUp') previous(); if (e.key === ' ') togglePlayback();
   }}>
-    <header className="shorts-header"><div className="shorts-brand"><span className="shorts-mark">▥</span> Shorts</div><div className="shorts-header-actions"><button onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen} aria-controls="preview-settings">Settings</button><button onClick={host.exit}>{host.exitLabel || 'Sign out'}</button></div></header>
+    <header className="shorts-header"><div className="shorts-brand"><span className="shorts-mark">▥</span> Shorts</div><div className="shorts-header-actions">{!host.settingsPage && <button onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen} aria-controls="preview-settings">Settings</button>}<button onClick={host.exit}>{host.exitLabel || 'Sign out'}</button></div></header>
     {settingsOpen && <PreviewSettingsDialog settings={settings} libraries={libraries} library={library} onClose={() => setSettingsOpen(false)} onSave={(updated, selectedLibrary) => { setLibrary(selectedLibrary); if (updated.startMuted !== settings.startMuted) setMuted(updated.startMuted !== false); setSettings(updated); host.savePreviewSettings?.(updated); setSettingsOpen(false); }}/>}
     <main className="shorts-layout">
     <SwipeStage ref={swipe} enabled={!!current && !loading && !settingsOpen} canPrevious={index > 0} onNavigate={direction => direction === 1 ? commitNext() : commitPrevious()} onTap={togglePlayback} previousTitle={history[index - 1]?.video.name} nextTitle={history[index + 1]?.video.name}>
-      {current && !loading ? <><Player ref={player} key={`${library}-${index}-${replay}`} preview={current} host={host} preloadNext={settings.preloadNext} muted={muted} volume={volume} paused={paused || settingsOpen || scrubbing} onComplete={next} onProgress={setProgress} onNeedsPlay={() => setPaused(true)}/><button className={`shorts-tap-toggle ${paused || feedback ? 'shorts-tap-visible' : ''}`} aria-label={paused ? 'Play video' : 'Pause video'} onClick={togglePlayback}><svg viewBox="0 0 24 24" aria-hidden="true">{paused ? <path d="M8 5v14l11-7z"/> : <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>}</svg></button><FullscreenControl/><VolumeControl muted={muted} volume={volume} onMute={() => { if (volume === 0) { setVolume(1); setMuted(false); } else setMuted(v => !v); }} onVolume={value => { setVolume(value); setMuted(value === 0); }}/>{host.setFavorite && <button className="shorts-favorite" aria-label={metadata.details?.favorite?"Remove from favorites":"Add to favorites"} aria-pressed={!!metadata.details?.favorite} disabled={!metadata.details || metadata.pending} onClick={()=>void metadata.toggle()}><span aria-hidden="true">{metadata.details?.favorite?"♥":"♡"}</span></button>}<div className="shorts-topline"><span>Moment {moment}/{current.excerpts.length} · {previewDuration.toFixed(0)}s</span><button onClick={() => host.openVideo(current.video)}>Go to movie</button></div><div className="shorts-caption">{current.video.series && <p>{current.video.series}</p>}<h2 className="shorts-video-title" onPointerDown={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>{current.video.name}</h2></div><SeekBar onScrubbingChange={setScrubbing} key={`${library}-${index}`} progress={progress} duration={current.excerpts.reduce((n,s) => n+s.duration,0)} onSeek={seconds => { setProgress(seconds / current.excerpts.reduce((n,s) => n+s.duration,0)); player.current?.seek(seconds); }}/></> : <div className="shorts-empty" role="status"><span className="shorts-mark">▥</span><h2>{error ? 'Couldn’t load your library' : loading ? 'Finding your next moment…' : 'No videos here yet'}</h2><p>{error || (loading ? 'Reading videos from Jellyfin.' : 'Choose a library containing videos with a known runtime.')}</p>{error && <button onClick={host.exit}>Return to sign in</button>}</div>}
+      {current && !loading ? <><Player ref={player} key={`${library}-${index}-${replay}`} preview={current} host={host} segments={segments} preloadNext={settings.preloadNext} muted={muted} volume={volume} paused={paused || settingsOpen || scrubbing} onComplete={next} onProgress={setProgress} onNeedsPlay={() => setPaused(true)}/><button className={`shorts-tap-toggle ${paused || feedback ? 'shorts-tap-visible' : ''}`} aria-label={paused ? 'Play video' : 'Pause video'} onClick={togglePlayback}><svg viewBox="0 0 24 24" aria-hidden="true">{paused ? <path d="M8 5v14l11-7z"/> : <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>}</svg></button><FullscreenControl/><VolumeControl muted={muted} volume={volume} onMute={() => { if (volume === 0) { setVolume(1); setMuted(false); } else setMuted(v => !v); }} onVolume={value => { setVolume(value); setMuted(value === 0); }}/>{host.setFavorite && <button className="shorts-favorite" aria-label={metadata.details?.favorite?"Remove from favorites":"Add to favorites"} aria-pressed={!!metadata.details?.favorite} disabled={!metadata.details || metadata.pending} onClick={()=>void metadata.toggle()}><span aria-hidden="true">{metadata.details?.favorite?"♥":"♡"}</span></button>}<div className="shorts-topline"><button className="shorts-segments" aria-label="Segments" aria-pressed={segments} title={segments ? "Continue without segment jumps" : "Return to segments"} onClick={() => setSegments(value => !value)}><svg className="shorts-segments-icon" viewBox="0 0 28 20" aria-hidden="true"><rect x="1" y="3" width="26" height="14" rx="7" fill="none" stroke="currentColor" strokeWidth="2"/><circle cx={segments ? 20 : 8} cy="10" r="4"/></svg><span>{segments ? `Moment ${moment}/${current.excerpts.length} · ${previewDuration.toFixed(0)}s` : 'Segments off'}</span></button><button onClick={() => host.openVideo(current.video)}>Go to movie</button></div><div className="shorts-caption">{current.video.series && <p>{current.video.series}</p>}<h2 className="shorts-video-title" onPointerDown={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>{current.video.name}</h2></div><SeekBar onScrubbingChange={setScrubbing} key={`${library}-${index}`} progress={progress} duration={segments ? previewDuration : current.video.duration} onSeek={seconds => { setProgress(seconds / (segments ? previewDuration : current.video.duration)); player.current?.seek(seconds); }}/></> : <div className="shorts-empty" role="status"><span className="shorts-mark">▥</span><h2>{error ? 'Couldn’t load your library' : loading ? 'Finding your next moment…' : 'No videos here yet'}</h2><p>{error || (loading ? 'Reading videos from Jellyfin.' : 'Choose a library containing videos with a known runtime.')}</p>{error && <button onClick={host.exit}>Return to sign in</button>}</div>}
     </SwipeStage></main><Cast details={metadata.details} error={metadata.error}/>
   </div>;
 }
