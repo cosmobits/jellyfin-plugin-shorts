@@ -1,94 +1,223 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { locatePreviewTime, resumeSegments, type Preview } from '../core/preview';
 import type { ShortsHost } from '../host/types';
 import { PreparedMedia } from '../playback/PreparedMedia';
+
 export interface PlayerHandle { seek(seconds: number): void }
-export const Player=forwardRef<PlayerHandle,{preview:Preview;host:ShortsHost;muted:boolean;volume?:number;paused:boolean;preloadNext?:boolean;segments?:boolean;onComplete():void;onProgress(value:number):void;onNeedsPlay():void}>(function Player(props,handle){
-  const refs=[useRef<HTMLVideoElement>(null),useRef<HTMLVideoElement>(null)];
-  const [cursor,setCursor]=useState({segment:0,within:0,revision:0});
-  const [active,setActive]=useState(0);
-  const [status,setStatus]=useState('');const [error,setError]=useState('');
-  const latest=useRef(props);latest.current=props;
-  const absoluteTime=useRef(props.preview.excerpts[0].start);
-  const previousMode=useRef(props.segments !== false);
-  const playing=useRef<HTMLVideoElement|null>(null);
-  useImperativeHandle(handle,()=>({seek(seconds){setCursor(c=>({... (props.segments === false ? {segment:0,within:seconds-props.preview.excerpts[0].start} : locatePreviewTime(props.preview,seconds)),revision:c.revision+1}));}}),[props.preview,props.segments]);
-  useEffect(()=>{
-    const enabled=props.segments !== false;
-    if(enabled && !previousMode.current){
-      const position=resumeSegments(props.preview,absoluteTime.current);
-      setCursor(c=>({...position,revision:c.revision+1}));
+
+interface PlayerProps {
+  preview: Preview;
+  host: ShortsHost;
+  muted: boolean;
+  volume?: number;
+  paused: boolean;
+  preloadNext?: boolean;
+  segments?: boolean;
+  onComplete(): void;
+  onProgress(value: number): void;
+  onNeedsPlay(): void;
+}
+
+export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(props, handle) {
+  const first = useRef<HTMLVideoElement>(null);
+  const second = useRef<HTMLVideoElement>(null);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const latest = useRef(props);
+  latest.current = props;
+  const absoluteTime = useRef(props.preview.excerpts[0].start);
+  const previousMode = useRef(props.segments !== false);
+  const playing = useRef<HTMLVideoElement | null>(null);
+  const seekTo = useRef<(segment: number, start: number) => void>(null);
+
+  useImperativeHandle(handle, () => ({
+    seek(seconds) {
+      if (props.segments === false) {
+        seekTo.current?.(0, seconds);
+      } else {
+        const { segment, within } = locatePreviewTime(props.preview, seconds);
+        seekTo.current?.(segment, props.preview.excerpts[segment].start + within);
+      }
     }
-    previousMode.current=enabled;
-  },[props.segments,props.preview]);
-  useEffect(()=>{
-    let cancelled=false;let frame=0;let indicator:ReturnType<typeof setTimeout>;
-    let pending:PreparedMedia|undefined;
-    let current:PreparedMedia|undefined;let prepared:PreparedMedia|undefined;let preparedSegment=-1;
-    let segment=cursor.segment;let within=cursor.within;let slot=0;let transitioning=false;
-    const elements=refs.map(r=>r.current!);
-    const preview=props.preview;
-    const total=preview.excerpts.reduce((n,e)=>n+e.duration,0);
-    const showWaiting=()=>{clearTimeout(indicator);indicator=setTimeout(()=>{if(!cancelled)setStatus('Buffering…');},350);};
-    const clearWaiting=()=>{clearTimeout(indicator);if(!cancelled)setStatus('');};
-    const play=()=>{
-      if(current && !latest.current.paused) void current.element.play().catch(()=>{if(!cancelled){setStatus('Tap Play to start');latest.current.onNeedsPlay();}});
+  }), [props.preview, props.segments]);
+
+  const syncPlayback = useCallback(() => {
+    const element = playing.current;
+    if (!element) return;
+    const { muted, volume, paused } = latest.current;
+    element.muted = muted;
+    element.volume = volume ?? 1;
+    if (paused) {
+      element.pause();
+    } else {
+      void element.play().catch(error => {
+        if (playing.current === element && !latest.current.paused && error?.name !== 'AbortError') {
+          setStatus('Tap Play to start');
+          latest.current.onNeedsPlay();
+        }
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    const { preview, host } = props;
+    const elements = [first.current!, second.current!];
+    const total = preview.excerpts.reduce((sum, excerpt) => sum + excerpt.duration, 0);
+    let frame = 0;
+    let indicator: ReturnType<typeof setTimeout>;
+    let pending: PreparedMedia | undefined;
+    let current: PreparedMedia | undefined;
+    let prepared: PreparedMedia | undefined;
+    let segment = 0;
+    let slot = 0;
+    let transitioning = false;
+
+    const showSlot = (visible: number) => {
+      elements.forEach((element, index) => {
+        element.style.visibility = index === visible ? 'visible' : 'hidden';
+        element.setAttribute('aria-hidden', String(index !== visible));
+      });
     };
-    const prepareNext=()=>{
-      if(latest.current.segments===false || latest.current.preloadNext===false || segment+1>=preview.excerpts.length)return;
-      preparedSegment=segment+1;
-      prepared=new PreparedMedia(elements[1-slot],props.host,preview.video,preview.excerpts[preparedSegment].start);
-      // A speculative failure is retried through the normal foreground path.
-      void prepared.ready.catch(()=>{});
+    const showWaiting = () => {
+      clearTimeout(indicator);
+      indicator = setTimeout(() => setStatus('Buffering…'), 350);
     };
-    const activate=async(next:PreparedMedia,nextSlot:number,nextSegment:number,nextWithin:number)=>{
-      pending=next;transitioning=true;showWaiting();
-      try{
-        await next.ready;if(cancelled)return;
-        current?.dispose();current=next;pending=undefined;slot=nextSlot;segment=nextSegment;within=nextWithin;
-        playing.current=next.element;next.element.muted=latest.current.muted;next.element.volume=latest.current.volume ?? 1;
-        setActive(slot);setError('');clearWaiting();transitioning=false;play();prepareNext();
-      }catch{
-        next.dispose();if(!cancelled){clearWaiting();setError('Unable to play this moment. Try seeking or skip this video.');}
+    const clearWaiting = () => {
+      clearTimeout(indicator);
+      setStatus('');
+    };
+    const onWaiting = (event: Event) => {
+      if (event.currentTarget === playing.current) showWaiting();
+    };
+    const onPlaying = (event: Event) => {
+      if (event.currentTarget === playing.current) clearWaiting();
+    };
+
+    const loadAt = async (nextSegment: number, start: number, usePreload = false) => {
+      pending?.dispose();
+      const preload = usePreload ? prepared : undefined;
+      if (!usePreload) prepared?.dispose();
+      prepared = undefined;
+      transitioning = true;
+      playing.current = null;
+      current?.element.pause();
+      setError('');
+      showWaiting();
+
+      // Keep the last frame on screen while the other element seeks and buffers.
+      const nextSlot = 1 - slot;
+      const prepare = () => new PreparedMedia(elements[nextSlot], host, preview.video, start);
+      let next = preload ?? prepare();
+      pending = next;
+      try {
+        try {
+          await next.ready;
+        } catch (error) {
+          if (!preload) throw error;
+          if (pending !== preload) return;
+          preload.dispose();
+          next = pending = prepare();
+          await next.ready;
+        }
+        if (pending !== next) return;
+        showSlot(nextSlot);
+        current?.dispose();
+        current = next;
+        pending = undefined;
+        slot = nextSlot;
+        segment = nextSegment;
+        absoluteTime.current = next.element.currentTime;
+        playing.current = next.element;
+        transitioning = false;
+        clearWaiting();
+        syncPlayback();
+      } catch {
+        if (pending !== next) return;
+        next.dispose();
+        pending = undefined;
+        clearWaiting();
+        setError('Unable to play this moment. Try seeking or skip this video.');
       }
     };
-    const advance=async()=>{
-      if(transitioning)return;
-      if(segment+1>=preview.excerpts.length){transitioning=true;current?.element.pause();latest.current.onComplete();return;}
-      transitioning=true;showWaiting();current?.element.pause();
-      const nextSegment=segment+1;const nextSlot=1-slot;
-      let next=preparedSegment===nextSegment?prepared:undefined;prepared=undefined;preparedSegment=-1;
-      pending=next;
-      if(next){try{await next.ready;}catch{next.dispose();next=undefined;}}
-      if(cancelled)return;
-      next??=new PreparedMedia(elements[nextSlot],props.host,preview.video,preview.excerpts[nextSegment].start);
-      void activate(next,nextSlot,nextSegment,0);
+
+    const finish = () => {
+      transitioning = true;
+      playing.current = null;
+      current?.element.pause();
+      latest.current.onComplete();
     };
-    const tick=()=>{
-      if(!cancelled && current && !transitioning && !current.element.seeking){
-        const elapsed=Math.max(0,current.element.currentTime-preview.excerpts[segment].start);
-        absoluteTime.current=current.element.currentTime;
-        if(latest.current.segments === false){
-          prepared?.dispose();prepared=undefined;preparedSegment=-1;
-          latest.current.onProgress(Math.min(1,absoluteTime.current/preview.video.duration));
-          if(current.element.ended || absoluteTime.current>=preview.video.duration-.04){transitioning=true;latest.current.onComplete();}
-        }else{
-        latest.current.onProgress(Math.min(1,(preview.excerpts.slice(0,segment).reduce((n,e)=>n+e.duration,0)+elapsed)/total));
-        if(elapsed>=preview.excerpts[segment].duration-.04 || current.element.ended)void advance();
+    const tick = () => {
+      const segments = latest.current.segments !== false;
+      const canPreload = segments && latest.current.preloadNext !== false;
+      if (!canPreload && prepared) {
+        prepared.dispose();
+        prepared = undefined;
+      }
+      if (current && !transitioning && !current.element.seeking) {
+        const { currentTime, ended } = current.element;
+        absoluteTime.current = currentTime;
+        if (segments) {
+          const elapsed = Math.max(0, currentTime - preview.excerpts[segment].start);
+          const previous = preview.excerpts.slice(0, segment).reduce((sum, excerpt) => sum + excerpt.duration, 0);
+          latest.current.onProgress(Math.min(1, (previous + elapsed) / total));
+          const next = preview.excerpts[segment + 1];
+          if (elapsed >= preview.excerpts[segment].duration - .04 || ended) {
+            if (next) void loadAt(segment + 1, next.start, true);
+            else finish();
+          } else if (next && canPreload && !prepared) {
+            prepared = new PreparedMedia(elements[1 - slot], host, preview.video, next.start);
+            // Retry a speculative failure if playback reaches the next moment.
+            void prepared.ready.catch(() => {});
+          }
+        } else {
+          latest.current.onProgress(Math.min(1, currentTime / preview.video.duration));
+          if (ended || currentTime >= preview.video.duration - .04) finish();
         }
       }
-      if(!cancelled)frame=requestAnimationFrame(tick);
+      frame = requestAnimationFrame(tick);
     };
-    elements.forEach(v=>{v.addEventListener('waiting',showWaiting);v.addEventListener('playing',clearWaiting);});
-    setError('');
-    const initial=new PreparedMedia(elements[0],props.host,preview.video,preview.excerpts[segment].start+within);
-    void activate(initial,0,segment,within);frame=requestAnimationFrame(tick);
-    return ()=>{
-      cancelled=true;clearTimeout(indicator);cancelAnimationFrame(frame);playing.current=null;
-      elements.forEach(v=>{v.removeEventListener('waiting',showWaiting);v.removeEventListener('playing',clearWaiting);});
-      initial.dispose();current?.dispose();prepared?.dispose();pending?.dispose();
+
+    seekTo.current = loadAt;
+    for (const element of elements) {
+      element.addEventListener('waiting', onWaiting);
+      element.addEventListener('playing', onPlaying);
+    }
+    showSlot(slot);
+    void loadAt(0, preview.excerpts[0].start);
+    frame = requestAnimationFrame(tick);
+    return () => {
+      seekTo.current = null;
+      playing.current = null;
+      clearTimeout(indicator);
+      cancelAnimationFrame(frame);
+      for (const element of elements) {
+        element.removeEventListener('waiting', onWaiting);
+        element.removeEventListener('playing', onPlaying);
+      }
+      showSlot(-1);
+      current?.dispose();
+      prepared?.dispose();
+      pending?.dispose();
+      pending = undefined;
     };
-  },[props.preview,props.host,cursor,props.preloadNext]);
-  useEffect(()=>{const v=playing.current;if(!v)return;v.muted=props.muted;v.volume=props.volume ?? 1;if(props.paused)v.pause();else void v.play().catch(()=>latest.current.onNeedsPlay());},[props.paused,props.muted,props.volume]);
-  return <>{refs.map((ref,i)=><video key={i} ref={ref} playsInline poster={props.host.artwork?.(props.preview.video)} preload="auto" aria-label={props.preview.video.name} aria-hidden={i!==active} style={{position:'absolute',inset:0,visibility:i===active?'visible':'hidden'}}/>)}{status&&!error&&<div className="shorts-status" role="status">{status}</div>}{error&&<div className="shorts-status shorts-error" role="alert">{error}</div>}</>;
+  }, [props.preview, props.host, syncPlayback]);
+
+  useEffect(() => {
+    const enabled = props.segments !== false;
+    if (enabled && !previousMode.current) {
+      const { segment, within } = resumeSegments(props.preview, absoluteTime.current);
+      seekTo.current?.(segment, props.preview.excerpts[segment].start + within);
+    }
+    previousMode.current = enabled;
+  }, [props.preview, props.segments]);
+
+  useEffect(syncPlayback, [syncPlayback, props.paused, props.muted, props.volume]);
+
+  return <>
+    {[first, second].map((ref, index) => <video key={index} ref={ref} playsInline
+      poster={props.host.artwork?.(props.preview.video)} preload="auto" aria-label={props.preview.video.name}
+      aria-hidden="true" style={{ position: 'absolute', inset: 0, visibility: 'hidden' }}/>) }
+    {status && !error && <div className="shorts-status" role="status">{status}</div>}
+    {error && <div className="shorts-status shorts-error" role="alert">{error}</div>}
+  </>;
 });
