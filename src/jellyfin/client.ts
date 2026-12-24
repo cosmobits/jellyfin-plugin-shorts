@@ -60,8 +60,8 @@ export function createJellyfinHost(session: Session, exit: () => void, onExpired
       }
       return items;
     },
-    async stream(video, start, signal): Promise<Stream> {
-      const data = await api(`/Items/${video.id}/PlaybackInfo`, signal, { method: 'POST', body: JSON.stringify({ UserId: session.userId, StartTimeTicks: Math.round(start * ticks), IsPlayback: true, EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true, MaxStreamingBitrate: 12_000_000, DeviceProfile: { Name: 'Shorts browser', MaxStreamingBitrate: 12_000_000, DirectPlayProfiles: [{ Container: 'mp4,m4v', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac,mp3' }], TranscodingProfiles: [{ Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac', Protocol: 'hls', Context: 'Streaming', MaxAudioChannels: '2', MinSegments: 1, SegmentLength: 2, BreakOnNonKeyFrames: true }] } }) });
+    async stream(video, start, signal, quality = { bitrate: 3_000_000, adaptive: true }): Promise<Stream> {
+      const data = await api(`/Items/${video.id}/PlaybackInfo`, signal, { method: 'POST', body: JSON.stringify({ UserId: session.userId, StartTimeTicks: Math.round(start * ticks), IsPlayback: true, EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true, MaxStreamingBitrate: quality.bitrate, DeviceProfile: { Name: 'Shorts browser', MaxStreamingBitrate: quality.bitrate, DirectPlayProfiles: [{ Container: 'mp4,m4v', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac,mp3' }], TranscodingProfiles: [{ Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac', Protocol: 'hls', Context: 'Streaming', MaxAudioChannels: '2', MinSegments: 1, SegmentLength: 2, BreakOnNonKeyFrames: true }] } }) });
       const source = data.MediaSources?.[0];
       if (!source) throw new Error('No playable media source returned.');
       const cleanup = async () => {
@@ -74,6 +74,7 @@ export function createJellyfinHost(session: Session, exit: () => void, onExpired
       }
       if (!source.TranscodingUrl) { await cleanup(); throw new Error('This source requires a playback format the server did not provide.'); }
       const url = new URL(session.server + source.TranscodingUrl);
+      url.searchParams.set('EnableAdaptiveBitrateStreaming', String(quality.adaptive));
       url.searchParams.set('api_key', session.token);
       return { url: url.href, hls: true, offset: start, dispose: cleanup };
     },

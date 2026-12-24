@@ -28,3 +28,20 @@
 .shorts-plugin-root .shorts-viewer .shorts-layout{width:100%;height:var(--frame-height);margin:0;padding:0;align-items:center}
 .shorts-plugin-root .shorts-viewer .shorts-stage{width:100%;height:100%;min-height:0;border-radius:0}
 .shorts-plugin-root .shorts-viewer[data-aspect]:not([data-aspect="auto"]) .shorts-stage{width:min(100%,calc(var(--frame-height) * var(--frame-ratio)));height:auto;max-height:100%}
+
+.shorts-viewer[data-fill="true"] .shorts-stage video{object-fit:cover}
+.shorts-bottom{position:absolute;inset:auto 0 26px;padding:32px clamp(10px,3%,24px) 4px;background:linear-gradient(transparent,#000c);pointer-events:none}
+.shorts-bottom .shorts-caption{position:static;padding:0;background:none;margin-top:6px}
+.shorts-caption h2{min-height:0;display:block}
+.shorts-actions{display:flex;align-items:center;gap:clamp(3px,1vw,10px);pointer-events:auto}
+.shorts-actions .shorts-quality{position:relative;margin:0 auto 0 0;display:grid;place-items:center;min-height:44px;padding:0 10px;font-size:13px;border:1px solid #ffffff40;border-radius:22px;background:#0009;cursor:pointer}
+.shorts-quality select{position:absolute;inset:0;max-width:none;opacity:0;cursor:pointer}
+.shorts-quality:focus-within{outline:2px solid var(--accent)}
+.shorts-actions .shorts-volume,.shorts-actions .shorts-favorite,.shorts-actions .shorts-fullscreen,.shorts-actions .shorts-fit,.shorts-actions .shorts-volume .shorts-mute{position:relative;inset:auto;width:44px;height:44px;flex:none}
+.shorts-actions .shorts-fit{border:1px solid #ffffff40;border-radius:50%;padding:10px;background:#0008;color:inherit}
+.shorts-actions .shorts-fit[aria-pressed="true"]{color:var(--accent)}
+.shorts-volume-panel{right:auto;left:50%;transform:translateX(-50%)}
+.shorts-viewer .shorts-stage.shorts-shell-fullscreen{position:fixed!important;inset:0!important;z-index:2147483647;margin:0;padding:0;border:0;width:100%!important;height:100dvh!important;max-width:none;max-height:none!important;min-height:0!important;aspect-ratio:auto!important;border-radius:0;background:#000;color:var(--ink)}
+.shorts-shell-fullscreen .shorts-topline{padding-top:max(20px,env(safe-area-inset-top))}
+.shorts-shell-fullscreen .shorts-seek{bottom:env(safe-area-inset-bottom)}
+.shorts-shell-fullscreen .shorts-bottom{bottom:calc(26px + env(safe-area-inset-bottom))}

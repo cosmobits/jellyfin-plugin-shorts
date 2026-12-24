@@ -18,7 +18,7 @@ it('stores only preferences, scoped to server and viewer',()=>{
   const values=new Map<string,string>();
   const storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);}};
   const host=createPluginHost(api,()=>{},storage);
-  const settings={maxDurations:[10,20,30,40,60] as [number,number,number,number,number],excerptDurations:[2,3,5,10,15] as [number,number,number,number,number]};
+  const settings={quality:'saver' as const,maxDurations:[10,20,30,40,60] as [number,number,number,number,number],excerptDurations:[2,3,5,10,15] as [number,number,number,number,number]};
   host.savePreviewSettings?.(settings);
   expect([...values.values()][0]).not.toContain(api.accessToken());
   expect(createPluginHost(api,()=>{},storage).previewSettings).toEqual({...settings,startMuted:true,preloadNext:true,aspectRatio:"auto"});

@@ -26,3 +26,17 @@ it('retains the same absolute timeline for direct playback', async () => {
   const stream = await host.stream({id:'video',name:'Movie',duration:7200},2345,new AbortController().signal);
   expect(stream.hls).toBe(false); expect(stream.offset).toBe(2345);
 });
+
+it('applies the selected budget to both playback negotiation and the device profile', async () => {
+  const fetchMock = vi.fn(async (_url: unknown, _options?: RequestInit) =>
+    new Response(JSON.stringify({MediaSources:[{TranscodingUrl:'/Videos/video/master.m3u8'}]})));
+  vi.stubGlobal('fetch', fetchMock);
+  const host = createJellyfinHost({server:'https://example.test',token:'test',userId:'user',deviceId:'device'},()=>{});
+  for (const adaptive of [true, false]) {
+    const stream = await host.stream({id:'v',name:'Movie',duration:60}, 7, new AbortController().signal, {bitrate:1_500_000, adaptive});
+    const request = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
+    expect(request.MaxStreamingBitrate).toBe(1_500_000);
+    expect(request.DeviceProfile.MaxStreamingBitrate).toBe(1_500_000);
+    expect(new URL(stream.url).searchParams.get('EnableAdaptiveBitrateStreaming')).toBe(String(adaptive));
+  }
+});

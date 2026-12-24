@@ -3,11 +3,23 @@ import { locatePreviewTime, resumeSegments, type Preview } from '../core/preview
 import type { ShortsHost } from '../host/types';
 import { PreparedMedia } from '../playback/PreparedMedia';
 
+import type { Quality, SessionQuality } from '../core/quality';
+
+function bufferedAhead(element: HTMLVideoElement) {
+  const { buffered, currentTime } = element;
+  for (let i = 0; i < buffered.length; i++) {
+    if (buffered.start(i) <= currentTime && buffered.end(i) >= currentTime) return buffered.end(i) - currentTime;
+  }
+  return 0;
+}
+
 export interface PlayerHandle { seek(seconds: number): void }
 
 interface PlayerProps {
   preview: Preview;
   host: ShortsHost;
+  quality: Quality;
+  estimate: SessionQuality;
   muted: boolean;
   volume?: number;
   paused: boolean;
@@ -21,6 +33,7 @@ interface PlayerProps {
 export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(props, handle) {
   const first = useRef<HTMLVideoElement>(null);
   const second = useRef<HTMLVideoElement>(null);
+  const cover = useRef<HTMLImageElement>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const latest = useRef(props);
@@ -29,6 +42,9 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   const previousMode = useRef(props.segments !== false);
   const playing = useRef<HTMLVideoElement | null>(null);
   const seekTo = useRef<(segment: number, start: number) => void>(null);
+
+  const reloadQuality = useRef<() => void>(null);
+  const previousQuality = useRef(props.quality);
 
   useImperativeHandle(handle, () => ({
     seek(seconds) {
@@ -62,6 +78,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   useEffect(() => {
     const { preview, host } = props;
     const elements = [first.current!, second.current!];
+    const artwork = cover.current;
     const total = preview.excerpts.reduce((sum, excerpt) => sum + excerpt.duration, 0);
     let frame = 0;
     let indicator: ReturnType<typeof setTimeout>;
@@ -71,6 +88,15 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     let segment = 0;
     let slot = 0;
     let transitioning = false;
+
+    let requestedStart = preview.excerpts[0].start;
+    let lastSample = requestedStart;
+    let stalled = false;
+    const streamQuality = () => latest.current.estimate.request(latest.current.quality);
+    const dropPreload = () => {
+      prepared?.dispose();
+      prepared = undefined;
+    };
 
     const showSlot = (visible: number) => {
       elements.forEach((element, index) => {
@@ -87,13 +113,22 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       setStatus('');
     };
     const onWaiting = (event: Event) => {
-      if (event.currentTarget === playing.current) showWaiting();
+      if (event.currentTarget !== playing.current || latest.current.paused) return;
+      showWaiting();
+      if (!stalled && latest.current.quality === 'auto') latest.current.estimate.stalled();
+      stalled = true;
+      dropPreload();
     };
     const onPlaying = (event: Event) => {
-      if (event.currentTarget === playing.current) clearWaiting();
+      if (event.currentTarget === playing.current) {
+        stalled = false;
+        clearWaiting();
+      }
     };
 
     const loadAt = async (nextSegment: number, start: number, usePreload = false) => {
+      segment = nextSegment;
+      requestedStart = start;
       pending?.dispose();
       const preload = usePreload ? prepared : undefined;
       if (!usePreload) prepared?.dispose();
@@ -106,7 +141,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
 
       // Keep the last frame on screen while the other element seeks and buffers.
       const nextSlot = 1 - slot;
-      const prepare = () => new PreparedMedia(elements[nextSlot], host, preview.video, start);
+      const prepare = () => new PreparedMedia(elements[nextSlot], host, preview.video, start, streamQuality());
       let next = preload ?? prepare();
       pending = next;
       try {
@@ -121,11 +156,13 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
         }
         if (pending !== next) return;
         showSlot(nextSlot);
+        if (artwork) artwork.style.visibility = 'hidden';
         current?.dispose();
         current = next;
         pending = undefined;
         slot = nextSlot;
-        segment = nextSegment;
+        stalled = false;
+        lastSample = next.element.currentTime;
         absoluteTime.current = next.element.currentTime;
         playing.current = next.element;
         transitioning = false;
@@ -156,6 +193,12 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       if (current && !transitioning && !current.element.seeking) {
         const { currentTime, ended } = current.element;
         absoluteTime.current = currentTime;
+        const buffer = bufferedAhead(current.element);
+        const advanced = currentTime - lastSample;
+        if (latest.current.quality === 'auto' && !latest.current.paused && advanced > 0 && advanced < 1 && buffer >= 2) {
+          latest.current.estimate.played(advanced);
+        }
+        lastSample = currentTime;
         if (segments) {
           const elapsed = Math.max(0, currentTime - preview.excerpts[segment].start);
           const previous = preview.excerpts.slice(0, segment).reduce((sum, excerpt) => sum + excerpt.duration, 0);
@@ -164,8 +207,8 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
           if (elapsed >= preview.excerpts[segment].duration - .04 || ended) {
             if (next) void loadAt(segment + 1, next.start, true);
             else finish();
-          } else if (next && canPreload && !prepared) {
-            prepared = new PreparedMedia(elements[1 - slot], host, preview.video, next.start);
+          } else if (next && canPreload && !prepared && !stalled && !latest.current.paused && buffer >= Math.min(3, preview.excerpts[segment].duration - elapsed)) {
+            prepared = new PreparedMedia(elements[1 - slot], host, preview.video, next.start, streamQuality());
             // Retry a speculative failure if playback reaches the next moment.
             void prepared.ready.catch(() => {});
           }
@@ -177,15 +220,17 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       frame = requestAnimationFrame(tick);
     };
 
+    reloadQuality.current = () => void loadAt(segment, playing.current?.currentTime ?? requestedStart);
     seekTo.current = loadAt;
     for (const element of elements) {
       element.addEventListener('waiting', onWaiting);
       element.addEventListener('playing', onPlaying);
     }
-    showSlot(slot);
+    if (artwork) artwork.style.visibility = 'visible';
     void loadAt(0, preview.excerpts[0].start);
     frame = requestAnimationFrame(tick);
     return () => {
+      reloadQuality.current = null;
       seekTo.current = null;
       playing.current = null;
       clearTimeout(indicator);
@@ -211,12 +256,20 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     previousMode.current = enabled;
   }, [props.preview, props.segments]);
 
+  useEffect(() => {
+    if (props.quality !== previousQuality.current) reloadQuality.current?.();
+    previousQuality.current = props.quality;
+  }, [props.quality]);
+
   useEffect(syncPlayback, [syncPlayback, props.paused, props.muted, props.volume]);
 
+  const artwork = props.host.artwork?.(props.preview.video);
   return <>
+    {artwork && <img ref={cover} src={artwork} alt=""
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}/>}
     {[first, second].map((ref, index) => <video key={index} ref={ref} playsInline
-      poster={props.host.artwork?.(props.preview.video)} preload="auto" aria-label={props.preview.video.name}
-      aria-hidden="true" style={{ position: 'absolute', inset: 0, visibility: 'hidden' }}/>) }
+      preload="auto" aria-label={props.preview.video.name} aria-hidden="true"
+      style={{ position: 'absolute', inset: 0, visibility: 'hidden' }}/>) }
     {status && !error && <div className="shorts-status" role="status">{status}</div>}
     {error && <div className="shorts-status shorts-error" role="alert">{error}</div>}
   </>;
