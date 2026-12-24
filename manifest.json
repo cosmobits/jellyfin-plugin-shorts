@@ -9,6 +9,18 @@
     "imageUrl": "https://raw.githubusercontent.com/cosmobits/jellyfin-plugin-shorts/main/assets/shorts-icon.png",
     "versions": [
       {
+        "version": "0.1.10.0",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/cosmobits/jellyfin-plugin-shorts/releases/download/v0.1.10/jellyfin-shorts-0.1.10.0.zip",
+        "checksum": "CECC299CDE227805354165612B24816E",
+        "timestamp": "2026-12-24T21:00:20Z",
+        "changelog": "Add Jellyfin Mobile fullscreen, centered Fit/Fill, a full-width title, and automatic or manual streaming quality with buffer-aware preloading.",
+        "dependencies": [
+          "5b6550fa-a014-4f4c-8a2c-59a43680ac6d",
+          "5e87cc92-571a-4d8d-8d98-d2d4147f9f90"
+        ]
+      },
+      {
         "version": "0.1.9.0",
         "targetAbi": "12.2.0.0",
         "sourceUrl": "https://github.com/cosmobits/jellyfin-plugin-shorts/releases/download/v0.1.9/jellyfin-shorts-0.1.9.0.zip",
