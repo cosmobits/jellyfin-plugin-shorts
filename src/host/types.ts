@@ -1,7 +1,12 @@
 import type { Video, PreviewSettings } from '../core/preview';
 export interface Library { id: string; name: string }
-export interface StreamQuality { bitrate: number; adaptive: boolean }
-export interface Stream { url: string; hls: boolean; offset: number; dispose(): Promise<void> }
+export interface StreamQuality { bitrate?: number; adaptive: boolean }
+export interface PlaybackInfo {
+  method?: 'Original' | 'Direct stream' | 'Transcoding';
+  sourceBitrate?: number;
+  renditionBitrate?: number;
+}
+export interface Stream extends PlaybackInfo { url: string; hls: boolean; offset: number; dispose(): Promise<void> }
 export interface CastMember { id: string; name: string; role?: string; image?: string }
 export interface VideoDetails { favorite: boolean; cast: CastMember[] }
 export interface ShortsHost {

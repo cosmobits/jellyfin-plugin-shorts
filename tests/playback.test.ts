@@ -40,3 +40,15 @@ it('applies the selected budget to both playback negotiation and the device prof
     expect(new URL(stream.url).searchParams.get('EnableAdaptiveBitrateStreaming')).toBe(String(adaptive));
   }
 });
+
+it('omits both caps for Original and reports the source bitrate on direct play', async () => {
+  const fetchMock = vi.fn(async (_url:unknown, _options?:RequestInit) =>
+    new Response(JSON.stringify({MediaSources:[{Id:'source',SupportsDirectPlay:true,Bitrate:4200000}]})));
+  vi.stubGlobal('fetch',fetchMock);
+  const host = createJellyfinHost({server:'https://example.test',token:'test',userId:'user',deviceId:'device'},()=>{});
+  const stream = await host.stream({id:'v',name:'Movie',duration:60}, 7, new AbortController().signal, {adaptive:false});
+  const body = JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body));
+  expect(body).not.toHaveProperty('MaxStreamingBitrate');
+  expect(body.DeviceProfile).not.toHaveProperty('MaxStreamingBitrate');
+  expect(stream).toMatchObject({method:'Original',sourceBitrate:4200000});
+});

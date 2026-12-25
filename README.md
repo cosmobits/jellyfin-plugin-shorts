@@ -38,6 +38,20 @@ Videos shorter than their preview cap play in full as one continuous excerpt. Lo
 
 Settings are browser-local; the plugin scopes them to the server and user. The client does not report watched or resume progress. Verify this behavior with any additional playback-reporting plugins in your installation.
 
+## Streaming quality
+
+Choose a default in Settings or change the quality for the current session from the player. The player shows the selected mode, the playback method and, when available, the source or HLS rendition bitrate. A ≤ value is the requested cap. Actual data usage can vary.
+
+| Automatic mode | Upper limit | Smooth playback before an increase |
+| --- | --- | --- |
+| Auto | 20 Mbps | 8 seconds |
+| Auto · High Quality | Original | 5 seconds |
+| Auto · Data Saver | 1.5 Mbps, with next-moment preloading off | 15 seconds |
+
+Auto starts from browser connection hints, falling back to 1.5 Mbps. It starts playback as soon as the media is ready. It tracks buffering and, where available, HLS fragment transfer speeds across swipes. Increases apply on new stream requests. A stalled start can retry at lower limits within the 30-second startup timeout. Set optional minimum and maximum caps under **Auto quality limits**. Mode ceilings take priority.
+
+**Original** removes the client cap. Jellyfin can still convert media for compatibility or enforce server limits. Fixed choices from **192 kbps** to **40 Mbps** set a requested maximum. Compatible lower-bitrate sources can play directly. The lowest presets trade substantial picture detail for lower data use. A saved legacy Data Saver preference keeps its fixed 3 Mbps limit.
+
 ## Standalone app
 
 Requires Node.js 24 for the supported development and CI environment.

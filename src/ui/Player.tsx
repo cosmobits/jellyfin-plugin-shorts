@@ -1,9 +1,9 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { locatePreviewTime, resumeSegments, type Preview } from '../core/preview';
-import type { ShortsHost } from '../host/types';
+import type { PlaybackInfo, ShortsHost } from '../host/types';
 import { PreparedMedia } from '../playback/PreparedMedia';
 
-import type { Quality, SessionQuality } from '../core/quality';
+import { isAuto, type AutoLimits, type Quality, type SessionQuality } from '../core/quality';
 
 function bufferedAhead(element: HTMLVideoElement) {
   const { buffered, currentTime } = element;
@@ -20,6 +20,8 @@ interface PlayerProps {
   host: ShortsHost;
   quality: Quality;
   estimate: SessionQuality;
+  limits: AutoLimits;
+  onQuality(info: PlaybackInfo & { cap?: number }): void;
   muted: boolean;
   volume?: number;
   paused: boolean;
@@ -44,7 +46,10 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   const seekTo = useRef<(segment: number, start: number) => void>(null);
 
   const reloadQuality = useRef<() => void>(null);
-  const previousQuality = useRef(props.quality);
+  const qualityKey = isAuto(props.quality)
+    ? [props.quality, props.limits.autoMinKbps, props.limits.autoMaxKbps].join('/')
+    : props.quality;
+  const previousQuality = useRef(qualityKey);
 
   useImperativeHandle(handle, () => ({
     seek(seconds) {
@@ -92,7 +97,17 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     let requestedStart = preview.excerpts[0].start;
     let lastSample = requestedStart;
     let stalled = false;
-    const streamQuality = () => latest.current.estimate.request(latest.current.quality);
+    let recovery: ReturnType<typeof setTimeout>;
+    const prepare = (element: HTMLVideoElement, start: number) => {
+      const { estimate, quality, limits } = latest.current;
+      const request = estimate.request(quality, limits);
+      return new PreparedMedia(element, host, preview.video, start, request,
+        request.adaptive ? kbps => estimate.downloaded(kbps) : undefined);
+    };
+    const reduce = (media: PreparedMedia) => {
+      const { estimate, quality, limits, paused } = latest.current;
+      return !paused && isAuto(quality) && estimate.stalled(quality, limits, media.quality?.bitrate);
+    };
     const dropPreload = () => {
       prepared?.dispose();
       prepared = undefined;
@@ -115,18 +130,27 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     const onWaiting = (event: Event) => {
       if (event.currentTarget !== playing.current || latest.current.paused) return;
       showWaiting();
-      if (!stalled && latest.current.quality === 'auto') latest.current.estimate.stalled();
+      if (!stalled && current && reduce(current)) {
+        // Let a transient stall or HLS adaptation recover before replacing a stream.
+        recovery = setTimeout(() => {
+          if (stalled && playing.current && !latest.current.paused) {
+            void loadAt(segment, playing.current.currentTime);
+          }
+        }, 2500);
+      }
       stalled = true;
       dropPreload();
     };
     const onPlaying = (event: Event) => {
       if (event.currentTarget === playing.current) {
         stalled = false;
+        clearTimeout(recovery);
         clearWaiting();
       }
     };
 
     const loadAt = async (nextSegment: number, start: number, usePreload = false) => {
+      clearTimeout(recovery);
       segment = nextSegment;
       requestedStart = start;
       pending?.dispose();
@@ -135,26 +159,41 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       prepared = undefined;
       transitioning = true;
       playing.current = null;
-      current?.element.pause();
+      if (current) {
+        current.onRendition = undefined;
+        current.element.pause();
+      }
       setError('');
       showWaiting();
 
       // Keep the last frame on screen while the other element seeks and buffers.
       const nextSlot = 1 - slot;
-      const prepare = () => new PreparedMedia(elements[nextSlot], host, preview.video, start, streamQuality());
-      let next = preload ?? prepare();
+      const create = () => prepare(elements[nextSlot], start);
+      const deadline = performance.now() + 30000;
+      let firstAttempt = true;
+      let next = preload ?? create();
       pending = next;
       try {
-        try {
-          await next.ready;
-        } catch (error) {
-          if (!preload) throw error;
-          if (pending !== preload) return;
-          preload.dispose();
-          next = pending = prepare();
-          await next.ready;
+        while (pending === next) {
+          latest.current.onQuality({ cap: next.quality?.bitrate });
+          let ready: boolean;
+          try {
+            ready = await next.waitForStart(deadline, () => reduce(next), firstAttempt);
+          } catch (error) {
+            if (pending !== next) return;
+            if (next !== preload || performance.now() >= deadline) throw error;
+            ready = false;
+          }
+          if (pending !== next) return;
+          if (ready) break;
+          next.dispose();
+          firstAttempt = false;
+          next = pending = create();
         }
         if (pending !== next) return;
+        const report = () => latest.current.onQuality({ ...next.info, cap: next.quality?.bitrate });
+        next.onRendition = report;
+        report();
         showSlot(nextSlot);
         if (artwork) artwork.style.visibility = 'hidden';
         current?.dispose();
@@ -173,6 +212,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
         next.dispose();
         pending = undefined;
         clearWaiting();
+        latest.current.onQuality({});
         setError('Unable to play this moment. Try seeking or skip this video.');
       }
     };
@@ -185,7 +225,8 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     };
     const tick = () => {
       const segments = latest.current.segments !== false;
-      const canPreload = segments && latest.current.preloadNext !== false;
+      const { quality, estimate, limits } = latest.current;
+      const canPreload = segments && quality !== 'autoSaver' && latest.current.preloadNext !== false;
       if (!canPreload && prepared) {
         prepared.dispose();
         prepared = undefined;
@@ -195,8 +236,8 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
         absoluteTime.current = currentTime;
         const buffer = bufferedAhead(current.element);
         const advanced = currentTime - lastSample;
-        if (latest.current.quality === 'auto' && !latest.current.paused && advanced > 0 && advanced < 1 && buffer >= 2) {
-          latest.current.estimate.played(advanced);
+        if (isAuto(quality) && !stalled && !latest.current.paused && advanced > 0 && advanced < 1 && buffer >= 2) {
+          estimate.played(advanced, quality, limits);
         }
         lastSample = currentTime;
         if (segments) {
@@ -208,7 +249,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
             if (next) void loadAt(segment + 1, next.start, true);
             else finish();
           } else if (next && canPreload && !prepared && !stalled && !latest.current.paused && buffer >= Math.min(3, preview.excerpts[segment].duration - elapsed)) {
-            prepared = new PreparedMedia(elements[1 - slot], host, preview.video, next.start, streamQuality());
+            prepared = prepare(elements[1 - slot], next.start);
             // Retry a speculative failure if playback reaches the next moment.
             void prepared.ready.catch(() => {});
           }
@@ -234,6 +275,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       seekTo.current = null;
       playing.current = null;
       clearTimeout(indicator);
+      clearTimeout(recovery);
       cancelAnimationFrame(frame);
       for (const element of elements) {
         element.removeEventListener('waiting', onWaiting);
@@ -257,9 +299,9 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   }, [props.preview, props.segments]);
 
   useEffect(() => {
-    if (props.quality !== previousQuality.current) reloadQuality.current?.();
-    previousQuality.current = props.quality;
-  }, [props.quality]);
+    if (qualityKey !== previousQuality.current) reloadQuality.current?.();
+    previousQuality.current = qualityKey;
+  }, [qualityKey]);
 
   useEffect(syncPlayback, [syncPlayback, props.paused, props.muted, props.volume]);
 

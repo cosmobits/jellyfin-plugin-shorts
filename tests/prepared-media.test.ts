@@ -24,7 +24,7 @@ class FrameMedia extends Media {
 function prepareFrameMedia(media: FrameMedia) {
   const stream = { url: 'https://example.test/video', offset: 50, hls: false, dispose: async () => {} };
   const host = { stream: async () => stream } as unknown as ShortsHost;
-  return new PreparedMedia(media as unknown as HTMLVideoElement, host, { id: 'v', name: 'Video', duration: 100 }, 50);
+  return new PreparedMedia(media as unknown as HTMLVideoElement, host, { id: 'v', name: 'Video', duration: 100 }, 50, { adaptive:true,bitrate:1500000 });
 }
 it('waits for buffered media at the requested timestamp and disposes once',async()=>{
   const media=new Media();const dispose=vi.fn(async()=>{});
@@ -89,4 +89,46 @@ it('uses the buffered frame if the browser withholds callbacks for paused video'
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('backs off a slow start only after media progress stops and cleans up the retry timer', async () => {
+  vi.useFakeTimers();
+  try {
+    const media = new FrameMedia();
+    const prepared = prepareFrameMedia(media);
+    const reduce = vi.fn(() => true);
+    const ready = prepared.waitForStart(performance.now() + 30000, reduce);
+    await vi.advanceTimersByTimeAsync(2500);
+    Object.assign(media,{buffered:{length:1,end:()=>1}});
+    media.dispatchEvent(new Event('progress'));
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(reduce).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await ready).toBe(false);
+    prepared.dispose();
+    expect(reduce).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+it('does not reduce a cancelled preparation or wait 15 seconds for a ready stream', async () => {
+  vi.useFakeTimers();
+  try {
+    const media = new FrameMedia();
+    const prepared = prepareFrameMedia(media);
+    const reduce = vi.fn(() => true);
+    const ready = prepared.waitForStart(performance.now() + 30000, reduce);
+    await Promise.resolve();
+    media.dispatchEvent(new Event('loadedmetadata'));
+    media.readyState = 3;
+    media.present(50);
+    expect(await ready).toBe(true);
+    prepared.dispose();
+    const cancelled = prepareFrameMedia(new FrameMedia());
+    const aborted = cancelled.waitForStart(performance.now() + 30000, reduce);
+    cancelled.dispose();
+    await expect(aborted).rejects.toThrow('cancelled');
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(reduce).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });

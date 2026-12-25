@@ -28,9 +28,11 @@ export const SwipeStage = forwardRef<SwipeHandle, Props>(function SwipeStage({ c
     if (!enabled) { clearTimeout(timer.current); busy.current = false; drag.current = null; setOffset(0); setAnimated(false); }
   }, [enabled]);
   return <section ref={stage} className="shorts-stage" aria-label="Shorts player"
+    // A swipe may finish without a click. Clear its suppression before a
+    // control handles the next pointerdown and stops it from bubbling here.
+    onPointerDownCapture={() => { suppressClick.current = false; }}
     onPointerDown={e => {
       if (!enabled || busy.current || e.button !== 0) return;
-      suppressClick.current = false;
       drag.current = { y: e.clientY, time: performance.now(), pointer: e.pointerId, delta: 0 };
     }}
     onPointerMove={e => {
@@ -55,8 +57,11 @@ export const SwipeStage = forwardRef<SwipeHandle, Props>(function SwipeStage({ c
       }
       setAnimated(true); setOffset(0);
     }}
-    onPointerCancel={() => { drag.current = null; suppressClick.current = true; setAnimated(true); setOffset(0); }}
-    onClickCapture={e => { if (suppressClick.current || busy.current) { e.preventDefault(); e.stopPropagation(); suppressClick.current = false; } }}
+    onPointerCancel={e => {
+      if (drag.current?.pointer !== e.pointerId) return;
+      drag.current = null; suppressClick.current = true; setAnimated(true); setOffset(0);
+    }}
+    onClickCapture={e => { if ((suppressClick.current && e.detail > 0) || busy.current) { e.preventDefault(); e.stopPropagation(); suppressClick.current = false; } }}
     onClick={e => { if (enabled && !(e.target as HTMLElement).closest('button,a')) onTap(); }}
     onWheel={e => { if (enabled && Math.abs(e.deltaY) > 25 && Date.now() - lastWheel.current > 650) { lastWheel.current = Date.now(); animate(e.deltaY > 0 ? 1 : -1); } }}>
     <div className={`shorts-reel-track ${animated ? 'shorts-reel-animated' : ''}`} style={{ transform: `translate3d(0,${offset}px,0)` }}>

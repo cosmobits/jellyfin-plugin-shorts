@@ -1,3 +1,4 @@
+import { SessionQuality } from '../core/quality';
 import type { ShortsHost, Stream } from '../host/types';
 import type { Video } from '../core/preview';
 export interface Session { server: string; token: string; userId: string; deviceId: string }
@@ -60,23 +61,25 @@ export function createJellyfinHost(session: Session, exit: () => void, onExpired
       }
       return items;
     },
-    async stream(video, start, signal, quality = { bitrate: 3_000_000, adaptive: true }): Promise<Stream> {
+    async stream(video, start, signal, quality = new SessionQuality().request('auto')): Promise<Stream> {
       const data = await api(`/Items/${video.id}/PlaybackInfo`, signal, { method: 'POST', body: JSON.stringify({ UserId: session.userId, StartTimeTicks: Math.round(start * ticks), IsPlayback: true, EnableDirectPlay: true, EnableDirectStream: true, EnableTranscoding: true, MaxStreamingBitrate: quality.bitrate, DeviceProfile: { Name: 'Shorts browser', MaxStreamingBitrate: quality.bitrate, DirectPlayProfiles: [{ Container: 'mp4,m4v', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac,mp3' }], TranscodingProfiles: [{ Container: 'ts', Type: 'Video', VideoCodec: 'h264', AudioCodec: 'aac', Protocol: 'hls', Context: 'Streaming', MaxAudioChannels: '2', MinSegments: 1, SegmentLength: 2, BreakOnNonKeyFrames: true }] } }) });
       const source = data.MediaSources?.[0];
       if (!source) throw new Error('No playable media source returned.');
+      const sourceBitrate = Number.isFinite(source.Bitrate) && source.Bitrate > 0 ? source.Bitrate : undefined;
       const cleanup = async () => {
         await fetch(`${session.server}/Videos/ActiveEncodings?${new URLSearchParams({ DeviceId: session.deviceId, PlaySessionId: data.PlaySessionId })}`, { method: 'DELETE', headers: { Authorization: authorization(session.deviceId, session.token) } });
       };
       if (signal.aborted) { await cleanup(); throw new DOMException('Aborted', 'AbortError'); }
       if (source.SupportsDirectPlay) {
         const q = new URLSearchParams({ Static: 'true', MediaSourceId: source.Id, api_key: session.token });
-        return { url: `${session.server}/Videos/${video.id}/stream?${q}`, hls: false, offset: start, dispose: cleanup };
+        return { url: `${session.server}/Videos/${video.id}/stream?${q}`, hls: false, method: 'Original', sourceBitrate, offset: start, dispose: cleanup };
       }
       if (!source.TranscodingUrl) { await cleanup(); throw new Error('This source requires a playback format the server did not provide.'); }
       const url = new URL(session.server + source.TranscodingUrl);
       url.searchParams.set('EnableAdaptiveBitrateStreaming', String(quality.adaptive));
       url.searchParams.set('api_key', session.token);
-      return { url: url.href, hls: true, offset: start, dispose: cleanup };
+      const copy = url.searchParams.get('VideoCodec')?.toLowerCase() === 'copy';
+      return { url: url.href, hls: true, method: copy ? 'Direct stream' : 'Transcoding', sourceBitrate, offset: start, dispose: cleanup };
     },
     openVideo(video) { window.open(`${session.server}/web/#/details?id=${encodeURIComponent(video.id)}`, '_blank', 'noopener,noreferrer'); }
   };
