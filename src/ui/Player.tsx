@@ -13,7 +13,7 @@ function bufferedAhead(element: HTMLVideoElement) {
   return 0;
 }
 
-export interface PlayerHandle { seek(seconds: number): void }
+export interface PlayerHandle { activeVideo(): HTMLVideoElement | null; seek(seconds: number): void }
 
 interface PlayerProps {
   preview: Preview;
@@ -52,6 +52,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   const previousQuality = useRef(qualityKey);
 
   useImperativeHandle(handle, () => ({
+    activeVideo: () => playing.current,
     seek(seconds) {
       if (props.segments === false) {
         seekTo.current?.(0, seconds);
