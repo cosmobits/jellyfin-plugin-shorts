@@ -48,7 +48,7 @@ Choose a default in Settings or change the quality for the current session from 
 | Auto · High Quality | Original | 5 seconds |
 | Auto · Data Saver | 1.5 Mbps, with next-moment preloading off | 15 seconds |
 
-Auto starts from browser connection hints, falling back to 1.5 Mbps. It starts playback as soon as the media is ready. It tracks buffering and, where available, HLS fragment transfer speeds across swipes. Increases apply on new stream requests. A stalled start can retry at lower limits within the 30-second startup timeout. Set optional minimum and maximum caps under **Auto quality limits**. Mode ceilings take priority.
+Auto modes use browser connection hints when available. Without a hint, Auto High tries original quality first if Auto limits are unset. Auto Recommended and Data Saver start at 1.5 Mbps by default. It starts playback as soon as the media is ready. It tracks buffering and, where available, HLS fragment transfer speeds across swipes. Increases apply on new stream requests. A stalled start can retry at lower limits within the 30-second startup timeout. Set optional minimum and maximum caps under **Auto quality limits**. Mode ceilings take priority.
 
 **Original** removes the client cap. Jellyfin can still convert media for compatibility or enforce server limits. Fixed choices from **192 kbps** to **40 Mbps** set a requested maximum. Compatible lower-bitrate sources can play directly. The lowest presets trade substantial picture detail for lower data use. A saved legacy Data Saver preference keeps its fixed 3 Mbps limit.
 

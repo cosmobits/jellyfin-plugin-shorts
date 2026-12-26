@@ -81,3 +81,32 @@ it('drops below the active request even if the estimate rose during a long clip'
   expect(quality.request('auto').bitrate).toBe(720000);
   expect(quality.stalled('auto', {}, 192000)).toBe(false);
 });
+
+it('tries uncapped adaptive playback on an unknown connection, then remembers a stall', () => {
+  const quality = new SessionQuality({});
+  expect(quality.request('autoHigh')).toEqual({ bitrate: undefined, adaptive: true });
+  quality.played(5, 'autoHigh');
+  expect(quality.request('autoHigh').bitrate).toBeUndefined();
+  expect(quality.stalled('autoHigh', {}, 4_500_000)).toBe(true);
+  expect(quality.request('autoHigh').bitrate).toBe(3_000_000);
+});
+
+it('uses connection hints and explicit Auto limits before trying original quality', () => {
+  const connection: { downlink?: number } = {};
+  const quality = new SessionQuality(connection);
+  expect(quality.request('autoHigh').bitrate).toBeUndefined();
+  connection.downlink = 4;
+  expect(quality.request('autoHigh').bitrate).toBe(2_000_000);
+  expect(new SessionQuality({ saveData: true }).request('autoHigh').bitrate).toBe(720_000);
+  expect(new SessionQuality({}).request('autoHigh', { autoMaxKbps: 1000 }).bitrate).toBe(1_000_000);
+  expect(new SessionQuality({}).request('autoHigh', { autoMinKbps: 2000 }).bitrate).toBe(2_000_000);
+});
+
+it('switches between conservative and original-first startup on an unknown connection', () => {
+  const quality = new SessionQuality({});
+  expect(quality.request('auto').bitrate).toBe(1_500_000);
+  expect(quality.request('autoHigh').bitrate).toBeUndefined();
+  expect(quality.request('auto').bitrate).toBe(1_500_000);
+  expect(quality.request('original').adaptive).toBe(false);
+  expect(quality.request('autoHigh')).toEqual({ bitrate: undefined, adaptive: true });
+});

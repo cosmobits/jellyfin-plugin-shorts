@@ -80,7 +80,7 @@ def main():
               'sourceUrl':f'https://github.com/{REPOSITORY}/releases/download/{tag}/{archive.name}',
               'checksum':hashlib.md5(data,usedforsecurity=False).hexdigest().upper(),
               'timestamp':datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-              'changelog':'Show the selected streaming quality, add more adaptive and fixed bitrate options, and fix missed control taps after swiping.',
+              'changelog':'Auto High tries original quality first when connection speed is unknown and Auto limits are unset. Timeline colors adapt to the video behind the slider.',
               'dependencies':['5b6550fa-a014-4f4c-8a2c-59a43680ac6d','5e87cc92-571a-4d8d-8d98-d2d4147f9f90']
             }]}]
     (output/'release-manifest.json').write_text(json.dumps(entry,indent=2)+'\n')

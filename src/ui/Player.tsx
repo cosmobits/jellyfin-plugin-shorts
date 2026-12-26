@@ -107,7 +107,8 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     };
     const reduce = (media: PreparedMedia) => {
       const { estimate, quality, limits, paused } = latest.current;
-      return !paused && isAuto(quality) && estimate.stalled(quality, limits, media.quality?.bitrate);
+      const activeBitrate = media.quality?.bitrate ?? (media.info.method === 'Original' ? media.info.sourceBitrate : media.info.renditionBitrate);
+      return !paused && isAuto(quality) && estimate.stalled(quality, limits, activeBitrate);
     };
     const dropPreload = () => {
       prepared?.dispose();

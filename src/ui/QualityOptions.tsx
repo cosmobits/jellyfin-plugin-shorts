@@ -47,7 +47,7 @@ export function QualitySettings({ value, onChange }: { value: Preferences; onCha
     'Play at source quality when possible. Jellyfin may still convert incompatible formats.' :
     'Sets a maximum. Compatible videos below this limit play at their original quality.') :
     mode === 'autoSaver' ? 'Up to 1.5 Mbps. Skips preloading and can raise the limit after 15 seconds of smooth playback.' :
-    mode === 'autoHigh' ? 'Can raise the limit every 5 seconds of smooth playback, up to original quality.' :
+    mode === 'autoHigh' ? 'Tries original quality first when connection speed is unknown and Auto limits are unset. Steps down if playback stalls.' :
     'Can raise the limit every 8 seconds of smooth playback, up to 20 Mbps.';
   return <section className="shorts-library-setting">
     <label htmlFor="settings-quality">Default streaming quality</label>

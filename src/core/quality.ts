@@ -54,7 +54,7 @@ function connectionHint(): Connection | undefined {
 }
 
 // Browser hints are optional and noisy. Leave headroom for transfer overhead.
-function startingRate(connection?: Connection) {
+function startingRate(connection?: Connection, fallback = 1500) {
   const speed = connection?.downlink;
   if (connection?.effectiveType === 'slow-2g') return 192;
   if (connection?.effectiveType === '2g') return speed != null && speed < .6 ? 192 : 420;
@@ -64,7 +64,7 @@ function startingRate(connection?: Connection) {
     return connection?.saveData ? Math.min(kbps, 720) : kbps;
   }
   if (connection?.saveData || connection?.effectiveType === '3g') return 720;
-  return 1500;
+  return fallback;
 }
 
 // This estimate belongs to the viewer, not an individual moment. Rates here
@@ -86,7 +86,8 @@ export class SessionQuality {
   }
 
   request(mode: Quality, limits: AutoLimits = {}): StreamQuality {
-    if (mode !== this.mode) {
+    const enteringMode = mode !== this.mode;
+    if (enteringMode) {
       this.healthy = 0;
       this.mode = mode;
     }
@@ -94,7 +95,13 @@ export class SessionQuality {
       return { bitrate: mode === 'original' ? undefined : caps[mode] * 1000, adaptive: false };
     }
     const { min, max } = this.bounds(mode, limits);
-    const hint = startingRate(this.connection);
+    const originalFirst = mode === 'autoHigh' && limits.autoMaxKbps === undefined && limits.autoMinKbps === undefined;
+    const hint = startingRate(this.connection, originalFirst ? Infinity : 1500);
+    // Try the source on an unknown connection. Carry a learned slowdown
+    // across moments and retries instead of probing the original each time.
+    if (enteringMode && hint === Infinity && this.measured === undefined && this.rate >= 1500) {
+      this.rate = Infinity;
+    }
     if (hint < this.hint) {
       this.rate = Math.min(this.rate, hint);
       this.healthy = 0;
