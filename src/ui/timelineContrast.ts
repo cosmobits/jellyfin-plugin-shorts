@@ -15,7 +15,9 @@ export function observeTimelineContrast(track: HTMLElement, activeVideo: () => H
       pending = false;
       return;
     }
-    if (blocked.get(video) === video.currentSrc) {
+    const unreadable = blocked.get(video) === video.currentSrc;
+    track.toggleAttribute('data-unreadable', unreadable);
+    if (unreadable) {
       bright = pending = false;
       delete track.dataset.bright;
       return;
@@ -49,6 +51,7 @@ export function observeTimelineContrast(track: HTMLElement, activeVideo: () => H
     } catch (error) {
       if (error instanceof DOMException && error.name === 'SecurityError') {
         blocked.set(video, video.currentSrc);
+        track.toggleAttribute('data-unreadable', true);
         canvas.width = 32; // Reset the canvas for the next readable source.
       }
       bright = pending = false;
