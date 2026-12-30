@@ -1,23 +1,24 @@
 /** A stationary press takes ownership of the tap after one full second. */
 export class VideoHold {
   private timer?: ReturnType<typeof setTimeout>;
+  private resetSpeed?: () => void;
   active = false;
 
-  start(fraction: number, seek: (direction: -1 | 1) => void) {
+  start(fraction: number, setFastPlayback: (active: boolean) => void) {
     this.stop();
-    const direction = fraction < 0.4 ? -1 : fraction > 0.6 ? 1 : 0;
-    const tick = () => {
+    this.timer = setTimeout(() => {
       this.active = true;
-      if (direction) {
-        this.timer = setTimeout(tick, 1000);
-        seek(direction);
+      if (fraction < 0.4 || fraction > 0.6) {
+        this.resetSpeed = () => setFastPlayback(false);
+        setFastPlayback(true);
       }
-    };
-    this.timer = setTimeout(tick, 1000);
+    }, 1000);
   }
 
   stop() {
     clearTimeout(this.timer);
+    this.resetSpeed?.();
+    this.resetSpeed = undefined;
     this.active = false;
   }
 }

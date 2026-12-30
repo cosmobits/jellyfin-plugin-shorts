@@ -69,7 +69,6 @@
 @container shorts-player (max-width: 600px) and (min-height: 280px) {
   .shorts-bottom {
     padding: 24px 66px 8px 14px;
-    background: linear-gradient(transparent, #0009);
   }
   .shorts-bottom .shorts-actions { container-type: normal; pointer-events: none; }
   .shorts-bottom .shorts-quality { pointer-events: auto; padding-inline: 12px; }

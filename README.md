@@ -2,7 +2,7 @@
 
 A swipeable video preview feed for Jellyfin Web, with a standalone browser app built from the same React components.
 
-Choose a library, discover random moments across your videos, and open anything you like in Jellyfin. Tap to pause, double-tap to add the video to your Jellyfin favorites, swipe up or down to change videos, and drag the timeline to seek within a preview. During playback, hold the left or right 40% of the video for one second to seek backward or forward in five-second steps. Keep holding to repeat, or release to continue playing. Holding the middle 20% does nothing. On small screens, tap a truncated title to expand it. Video titles support text selection and copying. Toggle Segments off to continue the video from the current position; toggle it on to rejoin the current or next preview moment.
+Choose a library, discover random moments across your videos, and open anything you like in Jellyfin. Tap to pause, double-tap to add the video to your Jellyfin favorites, swipe up or down to change videos, and drag the timeline to seek within a preview. During playback, hold either outer 40% of the video for one second to play forward at 2× speed. Release to resume normal speed. Holding the middle 20% does nothing. On small screens, tap a truncated title to expand it. Video titles support text selection and copying. Toggle Segments off to continue the video from the current position; toggle it on to rejoin the current or next preview moment.
 
 ## Jellyfin plugin
 

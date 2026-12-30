@@ -4,39 +4,41 @@ import { VideoHold } from '../src/ui/VideoHold';
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-it.each([[0.39, -1], [0.61, 1]])('seeks from zone %s only after a full second, then repeats until release', (zone, direction) => {
+it.each([0.39, 0.61])('plays at double speed from zone %s after one second and resets on release', zone => {
   const press = new VideoHold();
-  const seek = vi.fn();
-  press.start(zone, seek);
+  const speed = vi.fn();
+  press.start(zone, speed);
   vi.advanceTimersByTime(999);
   expect(press.active).toBe(false);
-  expect(seek).not.toHaveBeenCalled();
+  expect(speed).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);
   expect(press.active).toBe(true);
-  expect(seek.mock.calls).toEqual([[direction]]);
+  expect(speed.mock.calls).toEqual([[true]]);
   vi.advanceTimersByTime(1000);
+  expect(speed).toHaveBeenCalledTimes(1);
+  press.stop();
   press.stop();
   vi.advanceTimersByTime(2000);
-  expect(seek.mock.calls).toEqual([[direction], [direction]]);
+  expect(speed.mock.calls).toEqual([[true], [false]]);
 });
 
-it.each([0.4, 0.5, 0.6])('consumes a center hold at %s without seeking', zone => {
+it.each([0.4, 0.5, 0.6])('consumes a center hold at %s without changing speed', zone => {
   const press = new VideoHold();
-  const seek = vi.fn();
-  press.start(zone, seek);
+  const speed = vi.fn();
+  press.start(zone, speed);
   vi.advanceTimersByTime(2000);
   expect(press.active).toBe(true);
-  expect(seek).not.toHaveBeenCalled();
+  expect(speed).not.toHaveBeenCalled();
   press.stop();
 });
 
 it('cancels a pending hold for a short tap or swipe', () => {
   const press = new VideoHold();
-  const seek = vi.fn();
-  press.start(0.9, seek);
+  const speed = vi.fn();
+  press.start(0.9, speed);
   vi.advanceTimersByTime(999);
   press.stop();
   vi.advanceTimersByTime(2000);
   expect(press.active).toBe(false);
-  expect(seek).not.toHaveBeenCalled();
+  expect(speed).not.toHaveBeenCalled();
 });

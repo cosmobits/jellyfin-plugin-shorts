@@ -2,16 +2,14 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import type { Preview } from '../core/preview';
 import { VideoHold } from './VideoHold';
 export interface SwipeHandle { navigate(direction: 1 | -1): void }
-interface Props { children: ReactNode; preview?: Preview; enabled: boolean; canPrevious: boolean; onNavigate(direction: 1 | -1): void; onTap(): void; onDoubleTap?(): void; onHoldSeek(direction: -1 | 1): void; previousTitle?: string; nextTitle?: string }
+interface Props { children: ReactNode; preview?: Preview; enabled: boolean; canPrevious: boolean; onNavigate(direction: 1 | -1): void; onTap(): void; onDoubleTap?(): void; onFastPlayback(active: boolean): void; previousTitle?: string; nextTitle?: string }
 /** Owns presentation gestures only; the parent owns feed history and selection. */
-export const SwipeStage = forwardRef<SwipeHandle, Props>(function SwipeStage({ children, preview, enabled, canPrevious, onNavigate, onTap, onDoubleTap, onHoldSeek, previousTitle, nextTitle }, ref) {
+export const SwipeStage = forwardRef<SwipeHandle, Props>(function SwipeStage({ children, preview, enabled, canPrevious, onNavigate, onTap, onDoubleTap, onFastPlayback, previousTitle, nextTitle }, ref) {
   const stage = useRef<HTMLElement>(null);
   const [offset, setOffset] = useState(0);
   const [animated, setAnimated] = useState(false);
   const busy = useRef(false);
   const [hold] = useState(() => new VideoHold());
-  const seek = useRef(onHoldSeek);
-  seek.current = onHoldSeek;
   const drag = useRef<{ x: number; y: number; time: number; pointer: number; delta: number } | null>(null);
   const suppressClick = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -75,7 +73,7 @@ export const SwipeStage = forwardRef<SwipeHandle, Props>(function SwipeStage({ c
       if (target.closest('button:not(.shorts-tap-toggle), a, input, select, label')) return;
       const bounds = e.currentTarget.getBoundingClientRect();
       target.setPointerCapture(e.pointerId);
-      hold.start((e.clientX - bounds.left) / bounds.width, direction => seek.current(direction));
+      hold.start((e.clientX - bounds.left) / bounds.width, onFastPlayback);
       drag.current = { x: e.clientX, y: e.clientY, time: performance.now(), pointer: e.pointerId, delta: 0 };
     }}
     onPointerMove={e => {

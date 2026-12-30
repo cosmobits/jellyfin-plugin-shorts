@@ -85,17 +85,6 @@ export function Shorts({ host }: { host: ShortsHost }) {
   const previous = () => swipe.current?.navigate(-1);
   const current = history[index];
   const previewDuration = current?.excerpts.reduce((sum, excerpt) => sum + excerpt.duration, 0) ?? 0;
-  const seekWhileHeld = (direction: -1 | 1) => {
-    const video = player.current?.activeVideo();
-    if (!current || !video || video.paused || video.ended || paused || scrubbing) return;
-    const duration = segments ? previewDuration : current.video.duration;
-    const position = segments
-      ? current.excerpts.reduce((elapsed, excerpt) =>
-          elapsed + Math.max(0, Math.min(excerpt.duration, video.currentTime - excerpt.start)), 0)
-      : video.currentTime;
-    const target = Math.max(0, Math.min(duration, position + direction * 5));
-    if (target !== position) player.current?.seek(target);
-  };
   const moment = current ? locatePreviewTime(current, progress * previewDuration).segment + 1 : 0;
   const metadata=useVideoDetails(host,loading?undefined:current?.video.id);
   return <div className="shorts shorts-viewer" data-aspect={settings.aspectRatio} data-fill={fill} ref={root} tabIndex={0} onKeyDown={e => {
@@ -106,7 +95,7 @@ export function Shorts({ host }: { host: ShortsHost }) {
     {!host.settingsPage && <header className="shorts-header"><div className="shorts-brand"><span className="shorts-mark">▥</span> Shorts</div><div className="shorts-header-actions">{!host.settingsPage && <button onClick={() => setSettingsOpen(v => !v)} aria-expanded={settingsOpen} aria-controls="preview-settings">Settings</button>}<button onClick={host.exit}>{host.exitLabel || 'Sign out'}</button></div></header>}
     {settingsOpen && <PreviewSettingsDialog settings={settings} libraries={libraries} library={library} onClose={() => setSettingsOpen(false)} onSave={(updated, selectedLibrary) => { setLibrary(selectedLibrary); if (updated.startMuted !== settings.startMuted) setMuted(updated.startMuted !== false); if (updated.quality !== settings.quality) setSessionQuality(undefined); setSettings(updated); host.savePreviewSettings?.(updated); setSettingsOpen(false); }}/>}
     <main className="shorts-layout">
-    <SwipeStage preview={current} ref={swipe} enabled={!!current && !loading && !settingsOpen} canPrevious={index > 0} onNavigate={direction => direction === 1 ? commitNext() : commitPrevious()} onTap={togglePlayback} onDoubleTap={host.setFavorite && metadata.details ? () => void metadata.setFavorite(true) : undefined} onHoldSeek={seekWhileHeld} previousTitle={history[index - 1]?.video.name} nextTitle={history[index + 1]?.video.name}>
+    <SwipeStage preview={current} ref={swipe} enabled={!!current && !loading && !settingsOpen} canPrevious={index > 0} onNavigate={direction => direction === 1 ? commitNext() : commitPrevious()} onTap={togglePlayback} onDoubleTap={host.setFavorite && metadata.details ? () => void metadata.setFavorite(true) : undefined} onFastPlayback={active => player.current?.setFastPlayback(active)} previousTitle={history[index - 1]?.video.name} nextTitle={history[index + 1]?.video.name}>
       {current && !loading ? <><Player ref={player} key={`${library}-${index}-${replay}`} preview={current} host={host} quality={quality} estimate={estimate} limits={settings} onQuality={setQualityInfo} segments={segments} preloadNext={settings.preloadNext} muted={muted} volume={volume} paused={paused || settingsOpen || scrubbing} onComplete={next} onProgress={setProgress} onNeedsPlay={() => setPaused(true)}/><button className={`shorts-tap-toggle ${paused || feedback ? 'shorts-tap-visible' : ''}`} aria-label={paused ? 'Play video' : 'Pause video'}><svg viewBox="0 0 24 24" aria-hidden="true">{paused ? <path d="M8 5v14l11-7z"/> : <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>}</svg></button><div className="shorts-topline"><button className="shorts-segments" aria-label="Segments" aria-pressed={segments} title={segments ? "Continue without segment jumps" : "Return to segments"} onClick={() => setSegments(value => !value)}><svg className="shorts-segments-icon" viewBox="0 0 28 20" aria-hidden="true"><rect x="1" y="3" width="26" height="14" rx="7" fill="none" stroke="currentColor" strokeWidth="2"/><circle cx={segments ? 20 : 8} cy="10" r="4"/></svg><span>{segments ? `Moment ${moment}/${current.excerpts.length} · ${previewDuration.toFixed(0)}s` : 'Segments off'}</span></button><button onClick={() => host.openVideo(current.video)}>Go to movie</button></div><div className="shorts-bottom">
         <div className="shorts-actions" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>
           <QualityPicker value={quality} info={qualityInfo} onChange={setSessionQuality}/>

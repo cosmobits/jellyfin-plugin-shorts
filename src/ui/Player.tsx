@@ -14,7 +14,7 @@ function bufferedAhead(element: HTMLVideoElement) {
   return 0;
 }
 
-export interface PlayerHandle { activeVideo(): HTMLVideoElement | null; seek(seconds: number): void }
+export interface PlayerHandle { setFastPlayback(active: boolean): void; seek(seconds: number): void }
 
 interface PlayerProps {
   preview: Preview;
@@ -44,6 +44,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   const absoluteTime = useRef(props.preview.excerpts[0].start);
   const previousMode = useRef(props.segments !== false);
   const playing = useRef<HTMLVideoElement | null>(null);
+  const playbackRate = useRef(1);
   const [wakeLock] = useState(() => new PlaybackWakeLock());
   const seekTo = useRef<(segment: number, start: number) => void>(null);
 
@@ -54,7 +55,10 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   const previousQuality = useRef(qualityKey);
 
   useImperativeHandle(handle, () => ({
-    activeVideo: () => playing.current,
+    setFastPlayback(active) {
+      playbackRate.current = active && !latest.current.paused ? 2 : 1;
+      if (playing.current) playing.current.playbackRate = playbackRate.current;
+    },
     seek(seconds) {
       if (props.segments === false) {
         seekTo.current?.(0, seconds);
@@ -66,10 +70,14 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   }), [props.preview, props.segments]);
 
   const syncPlayback = useCallback(() => {
-    if (latest.current.paused) wakeLock.setPlaying(false);
+    if (latest.current.paused) {
+      playbackRate.current = 1;
+      wakeLock.setPlaying(false);
+    }
     const element = playing.current;
     if (!element) return;
     const { muted, volume, paused } = latest.current;
+    element.playbackRate = playbackRate.current;
     element.muted = muted;
     element.volume = volume ?? 1;
     if (paused) {
