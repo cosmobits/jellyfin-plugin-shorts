@@ -42,7 +42,7 @@ it('applies the selected budget to both playback negotiation and the device prof
   }
 });
 
-it.each(['original', 'autoHigh'] as const)('omits both caps for %s on an unknown connection and reports the direct-play bitrate', async mode => {
+it.each(['original', 'autoHigh', 'auto'] as const)('omits both caps for %s on an unknown connection and reports the direct-play bitrate', async mode => {
   const fetchMock = vi.fn(async (_url:unknown, _options?:RequestInit) =>
     new Response(JSON.stringify({MediaSources:[{Id:'source',SupportsDirectPlay:true,Bitrate:4200000}]})));
   vi.stubGlobal('fetch',fetchMock);

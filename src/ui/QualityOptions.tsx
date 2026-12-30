@@ -48,7 +48,7 @@ export function QualitySettings({ value, onChange }: { value: Preferences; onCha
     'Sets a maximum. Compatible videos below this limit play at their original quality.') :
     mode === 'autoSaver' ? 'Up to 1.5 Mbps. Skips preloading and can raise the limit after 15 seconds of smooth playback.' :
     mode === 'autoHigh' ? 'Tries original quality first when connection speed is unknown and Auto limits are unset. Steps down if playback stalls.' :
-    'Can raise the limit every 8 seconds of smooth playback, up to 20 Mbps.';
+    'Starts at original quality and lowers the bitrate if playback struggles. Respects your maximum bitrate and browser data saver.';
   return <section className="shorts-library-setting">
     <label htmlFor="settings-quality">Default streaming quality</label>
     <select id="settings-quality" value={mode} onChange={e => onChange({quality: normalizeQuality(e.target.value)})}>

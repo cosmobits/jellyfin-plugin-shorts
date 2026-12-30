@@ -44,6 +44,7 @@ Do not put the ZIP itself into the plugin directory. The release ZIP includes th
 - **Missing menu entry:** confirm all three plugins loaded, run the “Register Shorts page” scheduled task, refresh Jellyfin Web, and inspect the server log for the registration message.
 - **Page does not load:** verify that Plugin Pages and File Transformation target your server's ABI. Browser caches may require a refresh after upgrades.
 - **Playback cannot start:** check the user's playback/transcoding permissions and the server's supported encoding configuration. Test the original item through normal Jellyfin playback.
+- **Screen locks during Shorts playback.** Open Jellyfin over HTTPS so the browser can grant a screen wake lock. Low Power Mode can also prevent the lock. Pausing playback or switching apps lets the display sleep normally.
 - **Repeated moments or incorrect seek position:** report the source format, playback method and browser version. Do not attach access tokens, stream URLs containing credentials, private server addresses, or unredacted logs.
 - **Leaving Shorts:** “Back to Jellyfin” returns to the home page; it does not sign you out of Jellyfin.
 

@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { locatePreviewTime, resumeSegments, type Preview } from '../core/preview';
 import type { PlaybackInfo, ShortsHost } from '../host/types';
 import { PreparedMedia } from '../playback/PreparedMedia';
+import { PlaybackWakeLock } from '../playback/PlaybackWakeLock';
 
 import { isAuto, type AutoLimits, type Quality, type SessionQuality } from '../core/quality';
 
@@ -43,6 +44,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   const absoluteTime = useRef(props.preview.excerpts[0].start);
   const previousMode = useRef(props.segments !== false);
   const playing = useRef<HTMLVideoElement | null>(null);
+  const [wakeLock] = useState(() => new PlaybackWakeLock());
   const seekTo = useRef<(segment: number, start: number) => void>(null);
 
   const reloadQuality = useRef<() => void>(null);
@@ -64,6 +66,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
   }), [props.preview, props.segments]);
 
   const syncPlayback = useCallback(() => {
+    if (latest.current.paused) wakeLock.setPlaying(false);
     const element = playing.current;
     if (!element) return;
     const { muted, volume, paused } = latest.current;
@@ -79,7 +82,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
         }
       });
     }
-  }, []);
+  }, [wakeLock]);
 
   useEffect(() => {
     const { preview, host } = props;
@@ -110,6 +113,9 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       const activeBitrate = media.quality?.bitrate ?? (media.info.method === 'Original' ? media.info.sourceBitrate : media.info.renditionBitrate);
       return !paused && isAuto(quality) && estimate.stalled(quality, limits, activeBitrate);
     };
+    const fallBackFromOriginal = (media: PreparedMedia) =>
+      latest.current.quality === 'auto' && media.quality?.adaptive && media.quality.bitrate === undefined &&
+      media.info.method !== undefined && reduce(media);
     const dropPreload = () => {
       prepared?.dispose();
       prepared = undefined;
@@ -132,10 +138,10 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     const onWaiting = (event: Event) => {
       if (event.currentTarget !== playing.current || latest.current.paused) return;
       showWaiting();
-      if (!stalled && current && reduce(current)) {
+      if (!stalled && current) {
         // Let a transient stall or HLS adaptation recover before replacing a stream.
         recovery = setTimeout(() => {
-          if (stalled && playing.current && !latest.current.paused) {
+          if (stalled && current && playing.current && reduce(current)) {
             void loadAt(segment, playing.current.currentTime);
           }
         }, 2500);
@@ -144,11 +150,20 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       dropPreload();
     };
     const onPlaying = (event: Event) => {
-      if (event.currentTarget === playing.current) {
+      if (playing.current && event.currentTarget === playing.current) {
+        wakeLock.setPlaying(!latest.current.paused && !playing.current.paused);
         stalled = false;
         clearTimeout(recovery);
         clearWaiting();
       }
+    };
+    const onStopped = (event: Event) => {
+      if (event.currentTarget === playing.current) wakeLock.setPlaying(false);
+    };
+    const onError = (event: Event) => {
+      if (!current || !playing.current || event.currentTarget !== playing.current) return;
+      wakeLock.setPlaying(false);
+      if (fallBackFromOriginal(current)) void loadAt(segment, playing.current.currentTime);
     };
 
     const loadAt = async (nextSegment: number, start: number, usePreload = false) => {
@@ -183,7 +198,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
             ready = await next.waitForStart(deadline, () => reduce(next), firstAttempt);
           } catch (error) {
             if (pending !== next) return;
-            if (next !== preload || performance.now() >= deadline) throw error;
+            if (performance.now() >= deadline || (!fallBackFromOriginal(next) && next !== preload)) throw error;
             ready = false;
           }
           if (pending !== next) return;
@@ -211,6 +226,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
         syncPlayback();
       } catch {
         if (pending !== next) return;
+        wakeLock.setPlaying(false);
         next.dispose();
         pending = undefined;
         clearWaiting();
@@ -220,6 +236,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     };
 
     const finish = () => {
+      wakeLock.setPlaying(false);
       transitioning = true;
       playing.current = null;
       current?.element.pause();
@@ -268,11 +285,14 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
     for (const element of elements) {
       element.addEventListener('waiting', onWaiting);
       element.addEventListener('playing', onPlaying);
+      element.addEventListener('pause', onStopped);
+      element.addEventListener('error', onError);
     }
     if (artwork) artwork.style.visibility = 'visible';
     void loadAt(0, preview.excerpts[0].start);
     frame = requestAnimationFrame(tick);
     return () => {
+      wakeLock.setPlaying(false);
       reloadQuality.current = null;
       seekTo.current = null;
       playing.current = null;
@@ -282,6 +302,8 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       for (const element of elements) {
         element.removeEventListener('waiting', onWaiting);
         element.removeEventListener('playing', onPlaying);
+        element.removeEventListener('pause', onStopped);
+        element.removeEventListener('error', onError);
       }
       showSlot(-1);
       current?.dispose();
@@ -289,7 +311,7 @@ export const Player = forwardRef<PlayerHandle, PlayerProps>(function Player(prop
       pending?.dispose();
       pending = undefined;
     };
-  }, [props.preview, props.host, syncPlayback]);
+  }, [props.preview, props.host, syncPlayback, wakeLock]);
 
   useEffect(() => {
     const enabled = props.segments !== false;

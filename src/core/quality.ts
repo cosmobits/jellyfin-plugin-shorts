@@ -71,6 +71,7 @@ function startingRate(connection?: Connection, fallback = 1500) {
 // are kbps. Convert only at the boundary with Jellyfin's bits/second API.
 export class SessionQuality {
   private rate: number;
+  private autoStalled = false;
   private healthy = 0;
   private measured?: number;
   private mode?: Quality;
@@ -85,11 +86,16 @@ export class SessionQuality {
     return { min: Math.min(limits.autoMinKbps ?? 192, max), max };
   }
 
+  private tryOriginal(mode: AutoMode, limits: AutoLimits) {
+    return mode === 'auto' && !this.autoStalled && limits.autoMaxKbps === undefined && !this.connection?.saveData;
+  }
+
   request(mode: Quality, limits: AutoLimits = {}): StreamQuality {
     const enteringMode = mode !== this.mode;
     if (enteringMode) {
       this.healthy = 0;
       this.mode = mode;
+      this.autoStalled = false;
     }
     if (!isAuto(mode)) {
       return { bitrate: mode === 'original' ? undefined : caps[mode] * 1000, adaptive: false };
@@ -109,7 +115,7 @@ export class SessionQuality {
     }
     this.hint = hint;
     this.rate = Math.max(min, Math.min(this.rate, max));
-    return { bitrate: this.rate === Infinity ? undefined : this.rate * 1000, adaptive: true };
+    return { bitrate: this.tryOriginal(mode, limits) || this.rate === Infinity ? undefined : this.rate * 1000, adaptive: true };
   }
 
   // Only actual media transfers contribute. Smooth samples so one very fast
@@ -120,6 +126,7 @@ export class SessionQuality {
   }
 
   played(seconds: number, mode: AutoMode, limits: AutoLimits = {}) {
+    if (this.tryOriginal(mode, limits)) return;
     this.healthy += seconds;
     if (this.healthy < automatic[mode].seconds) return;
     this.healthy = 0;
@@ -136,10 +143,13 @@ export class SessionQuality {
     const { min } = this.bounds(mode, limits);
     // A preloaded moment can still be playing below the latest estimate.
     const active = activeBitrate ? activeBitrate / 1000 : Infinity;
-    const before = Math.min(active, this.rate);
+    const fromOriginal = this.tryOriginal(mode, limits);
+    const before = fromOriginal ? active : Math.min(active, this.rate);
     const fallback = before > 3000 ? 3000 : before > 1500 ? 1500 :
       before > 720 ? 720 : before > 420 ? 420 : 192;
-    this.rate = Math.max(min, fallback);
+    const budget = fromOriginal ? startingRate(this.connection, 3000) : Infinity;
+    this.rate = Math.max(min, Math.min(budget, fallback));
+    if (mode === 'auto') this.autoStalled = true;
     this.healthy = 0;
     this.measured = undefined;
     return this.rate < (activeBitrate ? active : before);

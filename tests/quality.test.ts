@@ -20,15 +20,17 @@ it.each([
   [{downlink:1.2},720], [{downlink:2},1000], [{downlink:4},2000],
   [{downlink:8},4000], [{downlink:14},8000], [{downlink:25},12000],
   [{downlink:15,saveData:true},720]
-] as const)('starts from the browser hint %o', (connection, kbps) => {
-  expect(new SessionQuality(connection).request('auto').bitrate).toBe(kbps * 1000);
+] as const)('respects the browser hint %o when a maximum is configured', (connection, kbps) => {
+  expect(new SessionQuality(connection).request('auto', {autoMaxKbps:20000}).bitrate).toBe(kbps * 1000);
 });
 
 it.each([
   ['auto',8,20000000], ['autoHigh',5,undefined], ['autoSaver',15,1500000]
 ] as const)('%s raises the cap only after healthy playback and respects the ceiling', (mode, seconds, max) => {
   const quality = new SessionQuality({downlink:2});
-  expect(quality.request(mode)).toEqual({bitrate:1000000,adaptive:true});
+  expect(quality.request(mode).adaptive).toBe(true);
+  if (mode === 'auto') expect(quality.stalled(mode)).toBe(true);
+  expect(quality.request(mode).bitrate).toBe(1000000);
   quality.played(seconds - 1, mode);
   expect(quality.request(mode).bitrate).toBe(1000000);
   quality.played(1, mode);
@@ -39,8 +41,9 @@ it.each([
 
 it('falls back quickly, stops at the floor and resets healthy time', () => {
   const quality = new SessionQuality({});
+  expect(quality.request('auto')).toEqual({bitrate:undefined,adaptive:true});
   quality.played(7, 'auto');
-  for (const kbps of [720,420,192]) {
+  for (const kbps of [3000,1500,720,420,192]) {
     expect(quality.stalled('auto')).toBe(true);
     expect(quality.request('auto').bitrate).toBe(kbps*1000);
   }
@@ -53,6 +56,7 @@ it('uses observed media throughput with headroom and handles coverage loss', () 
   const connection = {downlink:20};
   const quality = new SessionQuality(connection);
   quality.request('auto');
+  quality.stalled('auto');
   quality.downloaded(2600);
   quality.played(8,'auto');
   expect(quality.request('auto').bitrate).toBe(2000000);
@@ -102,11 +106,35 @@ it('uses connection hints and explicit Auto limits before trying original qualit
   expect(new SessionQuality({}).request('autoHigh', { autoMinKbps: 2000 }).bitrate).toBe(2_000_000);
 });
 
-it('switches between conservative and original-first startup on an unknown connection', () => {
+it('honors manual quality changes and tries original again when Auto is reselected', () => {
   const quality = new SessionQuality({});
-  expect(quality.request('auto').bitrate).toBe(1_500_000);
-  expect(quality.request('autoHigh').bitrate).toBeUndefined();
-  expect(quality.request('auto').bitrate).toBe(1_500_000);
+  expect(quality.request('auto').bitrate).toBeUndefined();
+  quality.stalled('auto');
+  expect(quality.request('auto').bitrate).toBe(3_000_000);
   expect(quality.request('original').adaptive).toBe(false);
-  expect(quality.request('autoHigh')).toEqual({ bitrate: undefined, adaptive: true });
+  expect(quality.request('auto')).toEqual({ bitrate: undefined, adaptive: true });
+});
+
+it.each([{}, {downlink:0.4}, {downlink:25}])('keeps default Auto uncapped while playback is smooth (%o)', connection => {
+  const quality = new SessionQuality(connection);
+  const mode = normalizeQuality(undefined);
+  for (let i = 0; i < 4; i++) {
+    expect(quality.request(mode)).toEqual({bitrate:undefined, adaptive:true});
+    quality.downloaded(700);
+    quality.played(10, 'auto');
+  }
+  expect(quality.stalled('auto', {}, 50_000_000)).toBe(true);
+  const fallback = quality.request(mode);
+  expect(fallback.bitrate).toBe(connection.downlink === 0.4 ? 192_000 : 3_000_000);
+  expect(quality.request(mode)).toEqual(fallback);
+});
+
+it('honors a maximum and data saver on the first request but allows original with only a minimum', () => {
+  expect(new SessionQuality({}).request('auto', {autoMaxKbps:720}).bitrate).toBe(720_000);
+  expect(new SessionQuality({saveData:true}).request('auto').bitrate).toBe(720_000);
+  const quality = new SessionQuality({});
+  const limits = {autoMinKbps:6000};
+  expect(quality.request('auto', limits).bitrate).toBeUndefined();
+  expect(quality.stalled('auto', limits, 50_000_000)).toBe(true);
+  expect(quality.request('auto', limits).bitrate).toBe(6_000_000);
 });
