@@ -18,9 +18,9 @@ export function useVideoDetails(host: ShortsHost, id?: string) {
     }).catch(()=>{if(!controller.signal.aborted)setState(s=>({...s,error:'Video details could not be loaded.'}));});
     return ()=>controller.abort();
   },[host,id]);
-  const toggle=async()=>{
-    if(!id || !state.details || !host.setFavorite || busy.current.has(id))return;
-    const previous=state.details; const updated={...previous,favorite:!previous.favorite};
+  const setFavorite=async(favorite: boolean)=>{
+    if(!id || state.id !== id || !state.details || state.details.favorite === favorite || !host.setFavorite || busy.current.has(id))return;
+    const previous=state.details; const updated={...previous,favorite};
     revisions.current.set(id,(revisions.current.get(id)||0)+1);
     busy.current.add(id);cache.set(id,updated);setState({id,details:updated,pending:true});
     try {
@@ -32,9 +32,26 @@ export function useVideoDetails(host: ShortsHost, id?: string) {
       if(current.current===id)setState({id,details:previous,error:'Could not save favorite. Please try again.'});
     } finally {busy.current.delete(id);}
   };
-  return {details:state.id===id?state.details:undefined,pending:state.pending || (!!id && busy.current.has(id)),error:state.id===id?state.error:undefined,toggle};
+  return {details:state.id===id?state.details:undefined,pending:state.pending || (!!id && busy.current.has(id)),error:state.id===id?state.error:undefined,setFavorite};
 }
 export function Cast({details,error}:{details?:Details;error?:string}) {
   if (!error && !details?.cast.length) return null;
-  return <div className="shorts-details">{error && <p role="status">{error}</p>}{!!details?.cast.length && <section aria-label="Cast"><h2>Cast</h2><div className="shorts-cast">{details.cast.map(person=><article key={person.id}><div className="shorts-cast-photo">{person.image?<img src={person.image} alt="" loading="lazy" onError={e=>{e.currentTarget.style.display='none';}}/>:<span aria-hidden="true">♙</span>}</div><strong>{person.name}</strong>{person.role && <p>{person.role}</p>}</article>)}</div></section>}</div>;
+  return <div className="shorts-details">
+    {error && <p role="status">{error}</p>}
+    {!!details?.cast.length && <section aria-label="Cast">
+      <h2>Cast</h2>
+      <div className="shorts-cast">{details.cast.map(person => {
+        const content = <>
+          <div className="shorts-cast-photo">{person.image
+            ? <img src={person.image} alt="" loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; }}/>
+            : <span aria-hidden="true">♙</span>}</div>
+          <strong>{person.name}</strong>
+          {person.role && <p>{person.role}</p>}
+        </>;
+        return <article key={person.id}>{person.profileUrl
+          ? <a href={person.profileUrl}>{content}</a>
+          : content}</article>;
+      })}</div>
+    </section>}
+  </div>;
 }

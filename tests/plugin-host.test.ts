@@ -27,3 +27,13 @@ it('stores only preferences, scoped to server and viewer',()=>{
 it('requires an existing login',()=>{
   expect(()=>createPluginHost({...api,accessToken:()=>''},()=>{})).toThrow('Sign in');
 });
+
+it('links cast to person details in the current Jellyfin Web client', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    ServerId: 'my-server',
+    People: [{Id: 'person-123', Name: 'Example Actor', Type: 'Actor'}]
+  })));
+  const host = createPluginHost(api, vi.fn());
+  const details = await host.details!('movie-456', new AbortController().signal);
+  expect(details.cast[0].profileUrl).toBe('#/details?id=person-123&serverId=my-server');
+});

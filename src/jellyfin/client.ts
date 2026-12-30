@@ -26,7 +26,7 @@ export async function signIn(server: string, username: string, password: string)
 export async function signOut(session: Session) {
   await request(session, '/Sessions/Logout', undefined, {method:'POST'});
 }
-export function createJellyfinHost(session: Session, exit: () => void, onExpired = exit): ShortsHost {
+export function createJellyfinHost(session: Session, exit: () => void, onExpired = exit, webBase = `${session.server}/web/`): ShortsHost {
   const api = async (path: string, signal?: AbortSignal, init?: RequestInit) => {
     try { return await request(session,path,signal,init); }
     catch (error) { if (error instanceof SessionExpiredError && !signal?.aborted) onExpired(); throw error; }
@@ -37,6 +37,9 @@ export function createJellyfinHost(session: Session, exit: () => void, onExpired
       const item = await api(`/Users/${session.userId}/Items/${encodeURIComponent(id)}`, signal);
       return { favorite: !!item.UserData?.IsFavorite, cast: (item.People || []).filter((p: any) => p.Type === 'Actor').map((p: any) => ({
         id: p.Id, name: p.Name, role: p.Role,
+        profileUrl: p.Id ? webBase + '#/details?' + new URLSearchParams({
+          id: p.Id, ...(item.ServerId ? {serverId: item.ServerId} : {})
+        }) : undefined,
         image: p.PrimaryImageTag ? `${session.server}/Items/${encodeURIComponent(p.Id)}/Images/Primary?${new URLSearchParams({tag:p.PrimaryImageTag,maxWidth:'160'})}` : undefined
       })) };
     },

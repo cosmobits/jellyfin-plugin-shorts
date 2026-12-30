@@ -7,7 +7,7 @@ export interface PlaybackInfo {
   renditionBitrate?: number;
 }
 export interface Stream extends PlaybackInfo { url: string; hls: boolean; offset: number; dispose(): Promise<void> }
-export interface CastMember { id: string; name: string; role?: string; image?: string }
+export interface CastMember { id: string; name: string; role?: string; image?: string; profileUrl?: string }
 export interface VideoDetails { favorite: boolean; cast: CastMember[] }
 export interface ShortsHost {
   details?(id: string, signal: AbortSignal): Promise<VideoDetails>;

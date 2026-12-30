@@ -80,7 +80,7 @@ def main():
               'sourceUrl':f'https://github.com/{REPOSITORY}/releases/download/{tag}/{archive.name}',
               'checksum':hashlib.md5(data,usedforsecurity=False).hexdigest().upper(),
               'timestamp':datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-              'changelog':'Auto tries original quality first and adapts if playback struggles. Includes the screen wake lock during playback.',
+              'changelog':'Small-screen playback controls now stack vertically. Tap a title to expand it, double-tap a video to favorite it, hold either side to seek, or tap a cast member to open their Jellyfin profile.',
               'dependencies':['5b6550fa-a014-4f4c-8a2c-59a43680ac6d','5e87cc92-571a-4d8d-8d98-d2d4147f9f90']
             }]}]
     (output/'release-manifest.json').write_text(json.dumps(entry,indent=2)+'\n')

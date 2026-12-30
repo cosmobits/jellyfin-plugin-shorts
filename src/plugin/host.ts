@@ -18,7 +18,7 @@ export function createPluginHost(api: JellyfinWebApi, navigate: (hash: string) =
   try { saved = JSON.parse(storage?.getItem(settingsKey) || 'null'); } catch { /* Defaults remain usable. */ }
   const exit = () => navigate('#/home');
   return {
-    ...createJellyfinHost({server,userId,token,deviceId:api.deviceId()},exit,exit),
+    ...createJellyfinHost({server,userId,token,deviceId:api.deviceId()},exit,exit,''),
     exitLabel:'Back to Jellyfin',
     settingsPage:true,
     libraryId:saved?.libraryId,
