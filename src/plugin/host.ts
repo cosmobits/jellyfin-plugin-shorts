@@ -1,3 +1,4 @@
+import { createMetadataEditor } from './metadataEditor';
 import { normalizePreviewSettings } from '../core/preview';
 import type { ShortsHost } from '../host/types';
 import { createJellyfinHost, normalizeServer } from '../jellyfin/client';
@@ -5,6 +6,8 @@ import { createJellyfinHost, normalizeServer } from '../jellyfin/client';
 export interface JellyfinWebApi {
   getUrl(path: string): string;
   getCurrentUserId(): string;
+  getCurrentUser?(): Promise<{ Id: string; Policy?: { IsAdministrator?: boolean } }>;
+  serverId?(): string;
   accessToken(): string;
   deviceId(): string;
 }
@@ -19,6 +22,7 @@ export function createPluginHost(api: JellyfinWebApi, navigate: (hash: string) =
   const exit = () => navigate('#/home');
   return {
     ...createJellyfinHost({server,userId,token,deviceId:api.deviceId()},exit,exit,''),
+    metadataEditor: createMetadataEditor(api, userId),
     exitLabel:'Back to Jellyfin',
     settingsPage:true,
     libraryId:saved?.libraryId,

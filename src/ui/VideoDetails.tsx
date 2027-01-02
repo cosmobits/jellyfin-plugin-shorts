@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Video } from '../core/preview';
 import type { ShortsHost, VideoDetails as Details } from '../host/types';
 const caches = new WeakMap<ShortsHost, Map<string, Details>>();
 export function useVideoDetails(host: ShortsHost, id?: string) {
   const [state,setState]=useState<{id?:string;details?:Details;error?:string;pending?:boolean}>({});
+  const [refreshKey, setRefreshKey] = useState(0);
   const current=useRef(id); current.current=id;
   const busy=useRef(new Set<string>());
   const revisions=useRef(new Map<string,number>());
@@ -17,7 +19,7 @@ export function useVideoDetails(host: ShortsHost, id?: string) {
       setState({id,details});
     }).catch(()=>{if(!controller.signal.aborted)setState(s=>({...s,error:'Video details could not be loaded.'}));});
     return ()=>controller.abort();
-  },[host,id]);
+  },[host,id,refreshKey]);
   const setFavorite=async(favorite: boolean)=>{
     if(!id || state.id !== id || !state.details || state.details.favorite === favorite || !host.setFavorite || busy.current.has(id))return;
     const previous=state.details; const updated={...previous,favorite};
@@ -32,7 +34,14 @@ export function useVideoDetails(host: ShortsHost, id?: string) {
       if(current.current===id)setState({id,details:previous,error:'Could not save favorite. Please try again.'});
     } finally {busy.current.delete(id);}
   };
-  return {details:state.id===id?state.details:undefined,pending:state.pending || (!!id && busy.current.has(id)),error:state.id===id?state.error:undefined,setFavorite};
+  return {
+    refresh: () => setRefreshKey(key => key + 1),
+    titleFor: (video?: Video) => video && (cache.get(video.id)?.name || video.name),
+    details: state.id === id ? state.details : undefined,
+    pending: state.pending || (!!id && busy.current.has(id)),
+    error: state.id === id ? state.error : undefined,
+    setFavorite
+  };
 }
 export function Cast({details,error}:{details?:Details;error?:string}) {
   if (!error && !details?.cast.length) return null;

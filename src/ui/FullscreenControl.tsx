@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type Ref, useImperativeHandle, useEffect, useRef, useState } from 'react';
 
 interface NativeShell { enableFullscreen(): void; disableFullscreen(): void }
 
@@ -7,7 +7,9 @@ function nativeShell() {
   if (typeof shell?.enableFullscreen === 'function' && typeof shell.disableFullscreen === 'function') return shell as NativeShell;
 }
 
-export function FullscreenControl() {
+export interface FullscreenHandle { exit(): Promise<void> }
+
+export function FullscreenControl({ref}: {ref?: Ref<FullscreenHandle>}) {
   const button = useRef<HTMLButtonElement>(null);
   const leaveShell = useRef<(() => void) | undefined>(undefined);
   const [active, setActive] = useState(false);
@@ -28,6 +30,12 @@ export function FullscreenControl() {
       leaveShell.current?.();
     };
   }, []);
+  useImperativeHandle(ref, () => ({
+    async exit() {
+      if (leaveShell.current) leaveShell.current();
+      else if (document.fullscreenElement === button.current?.closest('.shorts-stage')) await document.exitFullscreen();
+    }
+  }), []);
   if (!nativeShell() && !document.fullscreenEnabled) return null;
 
   const toggle = async () => {

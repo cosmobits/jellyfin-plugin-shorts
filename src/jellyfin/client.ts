@@ -33,15 +33,30 @@ export function createJellyfinHost(session: Session, exit: () => void, onExpired
   };
   return {
     exit,
+    videoLink: video => ({href: webBase + '#/details?id=' + encodeURIComponent(video.id), newTab: !!webBase}),
     async details(id, signal) {
       const item = await api(`/Users/${session.userId}/Items/${encodeURIComponent(id)}`, signal);
-      return { favorite: !!item.UserData?.IsFavorite, cast: (item.People || []).filter((p: any) => p.Type === 'Actor').map((p: any) => ({
-        id: p.Id, name: p.Name, role: p.Role,
-        profileUrl: p.Id ? webBase + '#/details?' + new URLSearchParams({
-          id: p.Id, ...(item.ServerId ? {serverId: item.ServerId} : {})
-        }) : undefined,
-        image: p.PrimaryImageTag ? `${session.server}/Items/${encodeURIComponent(p.Id)}/Images/Primary?${new URLSearchParams({tag:p.PrimaryImageTag,maxWidth:'160'})}` : undefined
-      })) };
+      const source = item.MediaSources?.[0];
+      const isVideo = (stream: { Type: string }) => stream.Type === 'Video';
+      const video = item.MediaStreams?.find(isVideo) ?? source?.MediaStreams?.find(isVideo);
+      const people: { Id: string; Name: string; Type: string; Role?: string; PrimaryImageTag?: string }[] = item.People ?? [];
+      return {
+        name: item.Name, originalTitle: item.OriginalTitle, year: item.ProductionYear,
+        type: item.Type, overview: item.Overview, rating: item.CommunityRating, certification: item.OfficialRating,
+        genres: item.Genres, tags: item.Tags, path: item.Path ?? source?.Path,
+        studios: item.Studios?.map((studio: {Name: string}) => studio.Name),
+        directors: people.filter(person => person.Type === 'Director').map(person => person.Name),
+        width: video?.Width ?? item.Width, height: video?.Height ?? item.Height,
+        codec: video?.Codec, bitrate: video?.BitRate ?? source?.Bitrate,
+        favorite: !!item.UserData?.IsFavorite,
+        cast: people.filter(p => p.Type === 'Actor').map(p => ({
+          id: p.Id, name: p.Name, role: p.Role,
+          profileUrl: p.Id ? webBase + '#/details?' + new URLSearchParams({
+            id: p.Id, ...(item.ServerId ? {serverId: item.ServerId} : {})
+          }) : undefined,
+          image: p.PrimaryImageTag ? `${session.server}/Items/${encodeURIComponent(p.Id)}/Images/Primary?${new URLSearchParams({tag:p.PrimaryImageTag,maxWidth:'160'})}` : undefined
+        }))
+      };
     },
     async setFavorite(id, favorite) {
       const data = await api(`/Users/${session.userId}/FavoriteItems/${encodeURIComponent(id)}`, undefined, {method: favorite ? 'POST' : 'DELETE'});

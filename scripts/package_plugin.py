@@ -80,7 +80,7 @@ def main():
               'sourceUrl':f'https://github.com/{REPOSITORY}/releases/download/{tag}/{archive.name}',
               'checksum':hashlib.md5(data,usedforsecurity=False).hexdigest().upper(),
               'timestamp':datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-              'changelog':'Hold either side of the video for one second to play at 2x speed. Release to resume normal speed. Fixes the bright strip below the mobile timeline.',
+              'changelog':'View video info and open the native Jellyfin metadata editor as an administrator. Open movie details in a new tab. Controls adapt to available space, the timeline sits above the title, and the centered favorite heart animates when toggled.',
               'dependencies':['5b6550fa-a014-4f4c-8a2c-59a43680ac6d','5e87cc92-571a-4d8d-8d98-d2d4147f9f90']
             }]}]
     (output/'release-manifest.json').write_text(json.dumps(entry,indent=2)+'\n')
