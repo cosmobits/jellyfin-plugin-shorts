@@ -9,6 +9,18 @@
     "imageUrl": "https://raw.githubusercontent.com/cosmobits/jellyfin-plugin-shorts/main/assets/shorts-icon.png",
     "versions": [
       {
+        "version": "0.1.19.0",
+        "targetAbi": "12.2.0.0",
+        "sourceUrl": "https://github.com/cosmobits/jellyfin-plugin-shorts/releases/download/v0.1.19/jellyfin-shorts-0.1.19.0.zip",
+        "checksum": "86B60A465ADF84C4915373A8DDE464A5",
+        "timestamp": "2027-01-02T20:40:52Z",
+        "changelog": "View video info and open the native Jellyfin metadata editor as an administrator. Open movie details in a new tab. Controls adapt to available space, the timeline sits above the title, and the centered favorite heart animates when toggled.",
+        "dependencies": [
+          "5b6550fa-a014-4f4c-8a2c-59a43680ac6d",
+          "5e87cc92-571a-4d8d-8d98-d2d4147f9f90"
+        ]
+      },
+      {
         "version": "0.1.18.0",
         "targetAbi": "12.2.0.0",
         "sourceUrl": "https://github.com/cosmobits/jellyfin-plugin-shorts/releases/download/v0.1.18/jellyfin-shorts-0.1.18.0.zip",
